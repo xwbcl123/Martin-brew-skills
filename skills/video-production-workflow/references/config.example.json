@@ -1,0 +1,43 @@
+{
+  "schema": "video-skills.config/1",
+  "profiles": {
+    "smoke-test": {
+      "channel_id": "UCxxxxxxxxxxxxxxxxxxxxxx",
+      "loudness_target_lufs": -14.0,
+      "language": "zh-Hans",
+      "region_code": "US",
+      "category_id": "22"
+    },
+    "example-channel": {
+      "channel_id": "UCxxxxxxxxxxxxxxxxxxxxxx",
+      "loudness_target_lufs": -14.0,
+      "handle": "@example-channel",
+      "author": "example_author",
+      "language": "zh-Hans",
+      "region_code": "US",
+      "category_id": "27"
+    }
+  },
+  "default_profile": "example-channel",
+  "workshop_root": "/path/to/workshop",
+  "knowledge_root": "/path/to/knowledge",
+  "skills_root": null,
+  "tools": {
+    "ffmpeg": null,
+    "ffprobe": null,
+    "whisper_cli": "/path/to/whisper-cli",
+    "whisper_model": "/path/to/ggml-large-v3.bin",
+    "gflow": null,
+    "ytpub_cli_root": "/path/to/ytpub-cli",
+    "uv": null
+  },
+  "transcription": {
+    "glossary": "/path/to/private/glossary.json",
+    "language": "zh"
+  },
+  "audio": {
+    "bgm_pool": "/path/to/bgm/pool.json",
+    "allow_licenses": ["CC0-1.0", "CC-BY-4.0", "CC-BY-3.0", "flowmusic-generated", "self-produced"]
+  },
+  "obs_geometry": "/path/to/obs-scene-geometry.json"
+}

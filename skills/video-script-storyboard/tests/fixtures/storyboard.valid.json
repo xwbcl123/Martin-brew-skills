@@ -1,0 +1,89 @@
+{
+  "schema": "video-storyboard/1",
+  "episode_key": "ep00-example",
+  "title": "Example AI Workflow Episode",
+  "language": "zh-Hans",
+  "target_duration_s": 36.0,
+  "geometry_ref": "obs-scene-geometry.example.json",
+  "claims": [
+    {
+      "id": "c1",
+      "kind": "fact",
+      "text": "1080p 30fps progressive H.264 is accepted by the release contract.",
+      "source": "ref:video-release-contract"
+    },
+    {
+      "id": "c2",
+      "kind": "experience",
+      "text": "Radial mask brightening lifted portrait luminance without clipping white slides.",
+      "source": "ref:build-log"
+    },
+    {
+      "id": "c3",
+      "kind": "opinion",
+      "text": "Shipping small closed-loop episodes beats over-engineering unused scripts."
+    }
+  ],
+  "beats": [
+    {
+      "id": "b01",
+      "take_hint": "take_01",
+      "t_start_s": 0.0,
+      "t_end_s": 10.0,
+      "col_a": {"spoken": "Welcome to the workflow walkthrough.", "claim_ids": ["c3"], "hook": true},
+      "col_b": {
+        "obs_scene": "A-full",
+        "shot_tag": "A",
+        "broll_id": "S01",
+        "motion": {
+          "priority": "P2",
+          "canvas": "full",
+          "method": "filmora",
+          "description": "Opening push-in sting.",
+          "anchor_phrases": ["Welcome"]
+        }
+      },
+      "col_c": {"assets": ["raw/take01.mp4"], "checklist": ["clean desk", "1s lead"]}
+    },
+    {
+      "id": "b02",
+      "take_hint": "take_03",
+      "t_start_s": 10.0,
+      "t_end_s": 22.0,
+      "col_a": {"spoken": "1080p progressive video keeps frames deterministic.", "claim_ids": ["c1"], "hook": false},
+      "col_b": {
+        "obs_scene": "B-half",
+        "shot_tag": "M",
+        "broll_id": "S02",
+        "motion": {
+          "priority": "P0",
+          "canvas": "B-half",
+          "method": "hyperframes",
+          "description": "Left-column schematic particle burst.",
+          "anchor_phrases": ["deterministic"]
+        }
+      },
+      "col_c": {"assets": ["renders/S02_alpha.mov"], "checklist": ["stay inside B-half safe box"]}
+    },
+    {
+      "id": "b03",
+      "take_hint": "take_03",
+      "t_start_s": 22.0,
+      "t_end_s": 36.0,
+      "col_a": {"spoken": "Radial grading protects highlights cleanly.", "claim_ids": ["c2"], "hook": false},
+      "col_b": {
+        "obs_scene": "C-pip",
+        "shot_tag": "S",
+        "broll_id": "S03",
+        "motion": {
+          "priority": "P1",
+          "canvas": "C-pip",
+          "method": "canvas",
+          "description": "Full-canvas comparison around bottom-right PiP.",
+          "anchor_phrases": ["highlights"]
+        }
+      },
+      "col_c": {"assets": ["screen/grade_diff.png"], "checklist": ["redact emails and paths"]}
+    }
+  ]
+}

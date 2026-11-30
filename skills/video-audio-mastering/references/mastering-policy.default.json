@@ -1,0 +1,16 @@
+{
+  "speech_segment_lufs": -16.0,
+  "target_lufs": -14.0,
+  "true_peak_dbtp": -1.5,
+  "lra": 11.0,
+  "integrated_tolerance": 0.5,
+  "contract_tolerance": 1.0,
+  "contract_tp_max": -1.0,
+  "tp_retry_targets": [-2.5, -3.2],
+  "bgm_bed_lufs": -30.0,
+  "duck": {"threshold": 0.03, "ratio": 8, "attack_ms": 20, "release_ms": 400, "makeup": 1},
+  "fade_s": {"intro_in": 0.5, "outro_out": 1.0},
+  "sample_rate": 48000,
+  "aac_bitrate": "320k",
+  "allow_licenses": ["CC0-1.0", "CC-BY-4.0", "CC-BY-3.0", "flowmusic-generated", "self-produced"]
+}

@@ -52,7 +52,14 @@ Current in-scope skills:
 - `slide-renamer`
 - `skill-comprehension`
 - `prompt-crafter`
+- `video-animation-broll`
+- `video-audio-mastering`
+- `video-edit-color`
+- `video-enrichment`
+- `video-production-workflow`
 - `video-release-contract`
+- `video-script-storyboard`
+- `video-transcription`
 - `video-youtube-publish`
 - `visual-mail`
 
@@ -288,3 +295,10 @@ python skills/<skill-name>/scripts/<tool>.py
 - keep OAuth client secrets, tokens, account registries, operator authorization ledgers, and job journals external in mode `0700`/`0600` directories outside git
 - locate the paired CLI via `YTPUB_CLI_ROOT` (defaulting to `~/Code/ytpub-cli`) and the profile map via `VIDEO_SKILLS_CONFIG` rather than hardcoded user home paths
 - preserve mandatory safety invariants: explicit `private` + `notifySubscribers=false` smoke policy (including channel aliases), risk-bound production approvals (`unlisted`/`public`/`publishAt`/`--yes`), hash-bound operator approvals (monotonic `--supersedes` chain, `--mode update` same-MP4 guard, and explicit `--supersedes-revision` for higher MP4 revisions without auto-deleting prior YouTube videos), no automatic blind retries on ambiguous writes, and independent owner readback verification
+
+### video production family
+
+- keep real channel IDs, API keys, whisper models, BGM pools, glossaries, and workstation paths external in `~/.config/video-skills/config.json` (mode `0600`, resolved via `VIDEO_SKILLS_CONFIG`)
+- preserve strict standalone portability across all 7 production skills (`video-script-storyboard`, `video-edit-color`, `video-animation-broll`, `video-audio-mastering`, `video-transcription`, `video-enrichment`, `video-production-workflow`): Python 3 stdlib + `ffmpeg`/`ffprobe` only, identical `scripts/vskit.py`, and zero third-party packages
+- preserve Player/Referee separation (`video-release-contract` validation/seal and `video-youtube-publish` upload authority are never bypassed) and keep `learn_flywheel.py` strictly proposal-only inside `--run-dir` without writing into skill directories or lowering contract thresholds
+- never commit real episode media, recordings, private glossaries, or `__pycache__`/`.pyc`/binary fixtures; `privacy_scan.py --strict` must pass with 0 findings before release

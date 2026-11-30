@@ -1,0 +1,6 @@
+{
+  "hook_window_s": 30,
+  "min_visual_transitions": 2,
+  "require_priority": true,
+  "require_safe_zone": true
+}

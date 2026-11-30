@@ -1,0 +1,46 @@
+{
+  "schema": "video-storyboard/1",
+  "episode_key": "ep00-smoke",
+  "title": "Synthetic E2E Smoke Episode",
+  "language": "zh-Hans",
+  "target_duration_s": 36.0,
+  "geometry_ref": "obs-scene-geometry.example.json",
+  "claims": [
+    {"id": "c1", "kind": "fact", "text": "1080p 30fps progressive MP4 passes contract G03.", "source": "ref:video-release-contract"},
+    {"id": "c2", "kind": "experience", "text": "Radial mask brightening lifts face luma smoothly.", "source": "ref:smoke"}
+  ],
+  "beats": [
+    {
+      "id": "b01",
+      "take_hint": "take_01",
+      "t_start_s": 0.0,
+      "t_end_s": 12.0,
+      "col_a": {"spoken": "欢迎来到合成冒烟测试，今天验证全流程。", "claim_ids": ["c2"], "hook": true},
+      "col_b": {
+        "obs_scene": "A-full",
+        "shot_tag": "A",
+        "broll_id": "S01",
+        "motion": {"priority": "P0", "canvas": "B-half", "method": "hyperframes", "description": "Left-column alpha overlay box.", "anchor_phrases": ["全流程"]}
+      },
+      "col_c": {"assets": ["raw/take01.mp4"], "checklist": ["clean frame"]}
+    },
+    {
+      "id": "b02",
+      "take_hint": "take_03",
+      "t_start_s": 12.0,
+      "t_end_s": 24.0,
+      "col_a": {"spoken": "第二阶段检验调色和音频闪避，配合博客转述。", "claim_ids": ["c1"], "hook": false},
+      "col_b": {"obs_scene": "B-half", "shot_tag": "M", "broll_id": "S02"},
+      "col_c": {"assets": ["raw/take03.mp4"], "checklist": ["check safe zone"]}
+    },
+    {
+      "id": "b03",
+      "take_hint": "take_03",
+      "t_start_s": 24.0,
+      "t_end_s": 36.0,
+      "col_a": {"spoken": "最后通过离线契约封包并开启飞轮。", "claim_ids": ["c1"], "hook": false},
+      "col_b": {"obs_scene": "C-pip", "shot_tag": "S", "broll_id": "S03"},
+      "col_c": {"assets": ["enrichment/thumbnail.png"], "checklist": ["rgb 1280x720"]}
+    }
+  ]
+}

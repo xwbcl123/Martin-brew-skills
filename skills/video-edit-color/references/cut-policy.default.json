@@ -1,0 +1,8 @@
+{
+  "lead_s": 0.15,
+  "tail_s": 0.20,
+  "keep_pause_max_s": 0.35,
+  "splice_fade_s": 0.04,
+  "silence_db": -35.0,
+  "silence_min_s": 0.25
+}

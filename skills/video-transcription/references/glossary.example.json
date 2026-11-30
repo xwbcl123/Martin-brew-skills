@@ -1,0 +1,6 @@
+{
+  "replacements": [
+    {"from": "博客", "to": "播客", "context_any": ["节目", "收听", "转述", "全球"]}
+  ],
+  "casing": ["AI", "Skill", "Agent", "YouTube", "FFmpeg"]
+}

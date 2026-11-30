@@ -1,0 +1,44 @@
+{
+  "schema": "video-enrichment-input/1",
+  "episode_key": "ep00-example",
+  "channel_profile": "smoke-test",
+  "package_revision": 1,
+  "region_code": "US",
+  "format": "landscape",
+  "title_candidates": [
+    "Example AI Video Workflow Title One",
+    "Example AI Video Workflow Title Two"
+  ],
+  "selected_title": "Example AI Video Workflow Title One",
+  "aeo_summary": "A concise two-sentence grounded overview of the video topic.",
+  "show_notes": "Clean show notes summarizing the episode points without stray timestamps.",
+  "promo": {
+    "short": "Short post summarizing the core workflow.",
+    "long": "Extended social post with key takeaways."
+  },
+  "chapters": [
+    {"start": "0:00", "title": "Opening and context"},
+    {"start": "0:12", "title": "Core demonstration"},
+    {"start": "0:24", "title": "Summary and next steps"}
+  ],
+  "tags": ["workflow", "automation", "testing"],
+  "category_id": "22",
+  "default_language": "zh-Hans",
+  "default_audio_language": "zh-Hans",
+  "captions": [
+    {"language": "zh-Hans", "name": "简体中文"}
+  ],
+  "status": {
+    "privacyStatus": "private",
+    "selfDeclaredMadeForKids": false,
+    "containsSyntheticMedia": false
+  },
+  "paid_product_placement": false,
+  "notify_subscribers": false,
+  "playlist_ids": [],
+  "rights": {
+    "third_party": true,
+    "declaration_ref": "rights-ledger:ep00-example"
+  },
+  "chapter_exemption": null
+}

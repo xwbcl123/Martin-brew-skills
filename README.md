@@ -80,7 +80,14 @@ It does not keep:
 - `skill-comprehension`
 - `prompt-crafter`
 - `llm-wiki-builder`
+- `video-animation-broll` — alpha MOV/MP4 validation, OBS safe-zone & caption-band checks, Gate 1 slice SHA locking, overlay compositing, and credit-guarded `gflow`/HITL planning
+- `video-audio-mastering` — licensed BGM pool & 5-field credits generation, sidechain ducking, two-pass `-14 LUFS` AAC mastering with retry/duration QC, and clean aligned vocal stem export
+- `video-edit-color` — frame-quantized acoustic rough cuts with strict NG exclusion plus in-graph `yuv420p` Y-plane radial face brightening & background drift QC
+- `video-enrichment` — SEO/AEO copy validation, explicit rights enforcement, pre-sorted `assemble_input.json` generation, `1280x720` RGB thumbnail check, and YouTube `update-payload` diffing
+- `video-production-workflow` — external config bootstrap, media-hash-aware DAG invalidation, stale-aware resume, proposal-only `/learn` flywheel, strict privacy scanner, and offline E2E smoke suite
 - `video-release-contract` — deterministic offline video release package assembler, validator, seal, and Chrome `file://` previewer
+- `video-script-storyboard` — Fact/Experience/Opinion planner, 3-column script validator, OBS scene geometry & P0/P1/P2 B-roll specs, and Gate 1 first-30s transition verification
+- `video-transcription` — dual-pass `whisper-cli` wrapper isolating Pass 1 raw ASR from Pass 2 `voice_sha256`-bound clean-vocal ASR, 4-stage normalization, and G10 SRT/reading lint
 - `video-youtube-publish` — operator-approved, hash-bound YouTube upload, `--mode update`, and revision republish controller with journaled recovery and independent readback
 - `visual-mail`
 
@@ -123,7 +130,14 @@ Martin-brew-skills/
 │   ├── reflect/
 │   ├── skill-comprehension/
 │   ├── slide-renamer/
+│   ├── video-animation-broll/
+│   ├── video-audio-mastering/
+│   ├── video-edit-color/
+│   ├── video-enrichment/
+│   ├── video-production-workflow/
 │   ├── video-release-contract/
+│   ├── video-script-storyboard/
+│   ├── video-transcription/
 │   ├── video-youtube-publish/
 │   └── visual-mail/
 ├── .env.example
@@ -346,7 +360,16 @@ If you reuse these skills in your own workspace, replace the templates with your
 - drives operator-approved YouTube uploads, `--mode update` in-place updates, and `package_revision` republishes on registered smoke or production profiles through an external `ytpub-cli` checkout (`YTPUB_CLI_ROOT` or `~/Code/ytpub-cli`)
 - enforces pre-write seal/preview/runtime binding checks, interactive OAuth channel registration, hash-bound operator authorizations (`--supersedes` for expiry renewal, `--supersedes-revision` for re-edited MP4 revisions without auto-deleting prior videos), append-only INTENT/ACK journaling, and independent owner readback verification
 
+### `video-production-workflow` & Upstream Studio Skills (Stage 01–08 + `/learn`)
+
+- `video-script-storyboard`, `video-edit-color`, `video-animation-broll`, `video-audio-mastering`, `video-transcription`, `video-enrichment`, and `video-production-workflow` form a modular, standalone-portable video production pipeline (Python 3 stdlib + `ffmpeg`/`ffprobe` only) feeding directly into untouched `video-release-contract` and `video-youtube-publish`
+- enforces acoustic breath/pause cuts without restoring NG spans, zero chroma-drift in-graph Y-plane radial face brightening, Gate 1 first-30s SHA-locked B-roll & safe zones, `-14 LUFS` mastered AAC + clean aligned vocal stem, strict Pass 1/Pass 2 ASR isolation, media-hash-aware DAG invalidation, strict privacy scanning, offline E2E smoke testing, and a proposal-only `/learn` improvement flywheel
+
 ## Changelog
+
+### 2026-11-30
+
+- add 7 standalone-portable video production workflow skills (`video-script-storyboard`, `video-edit-color`, `video-animation-broll`, `video-audio-mastering`, `video-transcription`, `video-enrichment`, `video-production-workflow`) plus proposal-only `/learn` flywheel, strict privacy scanner, and offline E2E smoke test integrating upstream of `video-release-contract`
 
 ### 2026-11-22
 

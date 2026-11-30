@@ -1,0 +1,44 @@
+{
+  "schema": "video-enrichment-input/1",
+  "episode_key": "ep00-smoke",
+  "channel_profile": "smoke-test",
+  "package_revision": 1,
+  "region_code": "US",
+  "format": "landscape",
+  "title_candidates": [
+    "Synthetic Smoke Workflow Walkthrough",
+    "End-to-End Video Skills Pipeline Verification"
+  ],
+  "selected_title": "Synthetic Smoke Workflow Walkthrough",
+  "aeo_summary": "A deterministic offline smoke episode verifying all nine video workflow skills end to end.",
+  "show_notes": "Covers rough cut, localized Y-plane brightening, alpha B-roll, ducked mastering, clean-vocal ASR, and release contract sealing.",
+  "promo": {
+    "short": "Synthetic offline smoke validation complete.",
+    "long": "All video workflow stages verified deterministically."
+  },
+  "chapters": [
+    {"start": "0:00", "title": "Opening hook"},
+    {"start": "0:12", "title": "Grading and mastering"},
+    {"start": "0:24", "title": "Contract sealing and flywheel"}
+  ],
+  "tags": ["zeta-tag", "alpha-tag", "zeta-tag", "workflow"],
+  "category_id": "22",
+  "default_language": "zh-Hans",
+  "default_audio_language": "zh-Hans",
+  "captions": [
+    {"language": "zh-Hans", "name": "简体中文"}
+  ],
+  "status": {
+    "privacyStatus": "private",
+    "selfDeclaredMadeForKids": false,
+    "containsSyntheticMedia": false
+  },
+  "paid_product_placement": false,
+  "notify_subscribers": false,
+  "playlist_ids": [],
+  "rights": {
+    "third_party": true,
+    "declaration_ref": "rights-ledger:ep00-smoke"
+  },
+  "chapter_exemption": null
+}

@@ -1,0 +1,14 @@
+{
+  "version": "1",
+  "routes": [
+    {"codes": ["caption_chinese_line_too_long", "caption_chinese_line_target", "cue_duration_target", "caption_out_of_bounds_or_unclean"], "target": {"skill": "video-transcription", "file": "references/subtitle-profile.zh-v1.json", "kind": "skill_default"}},
+    {"codes": ["loudness_or_true_peak", "loudness_outside_tight_band", "true_peak_tight_margin"], "target": {"skill": "video-audio-mastering", "file": "references/mastering-policy.default.json", "kind": "skill_default"}},
+    {"codes": ["chapter_order_or_minimum_duration", "description_extra_timestamp", "metadata_text_budget_or_characters"], "target": {"skill": "video-enrichment", "file": "references/enrichment-contract.md", "kind": "skill_procedure"}},
+    {"codes": ["picture_cut_drift", "grade_bg_mean_drift", "grade_bg_p90_drift", "grade_insufficient_lift", "grade_face_out_of_target"], "target": {"skill": "video-edit-color", "file": "references/acoustic-cut-rules.md", "kind": "skill_procedure"}},
+    {"codes": ["alpha_absent", "safe_zone_violation", "locked_slice_changed", "frame_count_mismatch"], "target": {"skill": "video-animation-broll", "file": "references/safe-zone-rules.md", "kind": "skill_procedure"}},
+    {"codes": ["gate1_insufficient_transitions", "fact_without_source", "motion_priority_missing"], "target": {"skill": "video-script-storyboard", "file": "references/gate1-rules.json", "kind": "skill_default"}}
+  ],
+  "referee_immutable": ["video-release-contract", "video-youtube-publish"],
+  "relax_keywords": ["relax", "loosen", "increase_limit", "skip_gate", "bypass", "disable_gate"],
+  "thresholds": {"repeat_runs_for_default_change": 2, "metric_drift_runs": 3, "max_proposals_per_run": 5}
+}

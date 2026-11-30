@@ -1,0 +1,31 @@
+{
+  "schema": "video-storyboard/1",
+  "episode_key": "ep00-fail-g1",
+  "title": "Single Scene Boring Intro",
+  "language": "zh-Hans",
+  "target_duration_s": 40.0,
+  "geometry_ref": "obs-scene-geometry.example.json",
+  "claims": [
+    {"id": "c1", "kind": "experience", "text": "Observation only."}
+  ],
+  "beats": [
+    {
+      "id": "b01",
+      "take_hint": "take_01",
+      "t_start_s": 0.0,
+      "t_end_s": 15.0,
+      "col_a": {"spoken": "First part static.", "claim_ids": ["c1"], "hook": true},
+      "col_b": {"obs_scene": "A-full", "shot_tag": "A", "broll_id": "S01"},
+      "col_c": {"assets": ["raw/take01.mp4"], "checklist": []}
+    },
+    {
+      "id": "b02",
+      "take_hint": "take_01",
+      "t_start_s": 15.0,
+      "t_end_s": 35.0,
+      "col_a": {"spoken": "Second part still same scene.", "claim_ids": ["c1"], "hook": false},
+      "col_b": {"obs_scene": "A-full", "shot_tag": "A", "broll_id": "S01"},
+      "col_c": {"assets": ["raw/take01.mp4"], "checklist": []}
+    }
+  ]
+}

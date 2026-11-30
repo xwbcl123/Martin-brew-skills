@@ -4,6 +4,19 @@ All notable changes to this repository will be documented in this file.
 
 The format is intentionally lightweight and practical for a personal-but-shareable skills repository.
 
+## 2026-11-30
+
+### Added
+
+- Video production workflow family (7 standalone-portable stdlib + `ffmpeg`/`ffprobe` skills composing upstream of `video-release-contract` and `video-youtube-publish`):
+  - `video-script-storyboard`: Fact/Experience/Opinion planner, 3-column script validator, OBS geometry & P0/P1/P2 B-roll specs, and Gate 1 transition verification.
+  - `video-edit-color`: frame-quantized acoustic rough cuts (`0.15s`/`0.20s`/`0.35s`/`0.04s`) with post-pad NG exclusion and inward frame quantization, plus in-graph `yuv420p` Y-plane radial face brightening (`maskedmerge=planes=1`) and background drift QC.
+  - `video-animation-broll`: alpha MOV/MP4 validation, OBS safe-zone & caption-band checks, Gate 1 slice SHA locking, frame-accurate overlay compositing, and credit-guarded `gflow`/HITL planning.
+  - `video-audio-mastering`: licensed BGM pool & 5-field credits generator, `-16 LUFS` voice norm, sidechain ducking, two-pass `-14 LUFS` mastering with AAC true-peak retries & stream-duration QC, and clean aligned `voice_clean.wav` export.
+  - `video-transcription`: dual-pass `whisper-cli` wrapper isolating Pass 1 raw ASR from Pass 2 `voice_sha256`-bound clean-vocal ASR, 4-stage normalization, and G10 SRT/reading lint.
+  - `video-enrichment`: SEO/AEO enrichment validation, explicit rights enforcement, pre-sorted `assemble_input.json` generation, `1280x720` RGB thumbnail verification, and conservative YouTube `update-payload` diffing.
+  - `video-production-workflow`: external config bootstrap (`startup.py`), media-hash-aware DAG invalidation (`dag.py`), stale-stage-aware orchestrator (`run.py`), proposal-only `/learn` flywheel with strict run-dir/symlink/hardlink/referee containment (`learn_flywheel.py`), strict privacy scanner (`privacy_scan.py`), and offline E2E smoke test (`smoke_e2e.py`).
+
 ## 2026-11-22
 
 ### Added

@@ -1,0 +1,16 @@
+{
+  "language": "zh",
+  "max_graphemes_hard": 18,
+  "max_graphemes_target": 16,
+  "cue_min_s": 1.5,
+  "cue_max_s": 3.5,
+  "min_gap_s": 0.0,
+  "filler_terms": ["呃", "然后呢", "嗯", "啊", "那个那个"],
+  "filler_standalone_only": ["嗯", "啊"],
+  "term_replacements": {
+    "SARS": "SZTFH"
+  },
+  "strip_trailing_punct": "，。、；：",
+  "keep_punct": "？！?!",
+  "cjk_latin_space": true
+}
