@@ -4,6 +4,12 @@ All notable changes to this repository will be documented in this file.
 
 The format is intentionally lightweight and practical for a personal-but-shareable skills repository.
 
+## 2026-12-05
+
+### Added
+
+- `critical-thinking-truth-razor` (v3): 7-chapter Panoramic Mapping critical thinking skill producing a paired Chinese Markdown analysis note (with verbatim/paragraph citations and 5-dimension evidence audit) and a deterministic Excalidraw Mindmap + System Dynamics CLD diagram (`scripts/excalidraw_builder.py`, stdlib-only). Enforces closed-cycle and R/B parity validation, circular crossing-minimization ordering, arrowhead-adjacent polarity placement, auto `↻`/`↺` loop direction badges, optional `//` delay marks, and native Excalidraw `points[0] == [0, 0]` coordinates.
+
 ## 2026-11-30
 
 ### Added

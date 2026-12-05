@@ -302,3 +302,9 @@ python skills/<skill-name>/scripts/<tool>.py
 - preserve strict standalone portability across all 7 production skills (`video-script-storyboard`, `video-edit-color`, `video-animation-broll`, `video-audio-mastering`, `video-transcription`, `video-enrichment`, `video-production-workflow`): Python 3 stdlib + `ffmpeg`/`ffprobe` only, identical `scripts/vskit.py`, and zero third-party packages
 - preserve Player/Referee separation (`video-release-contract` validation/seal and `video-youtube-publish` upload authority are never bypassed) and keep `learn_flywheel.py` strictly proposal-only inside `--run-dir` without writing into skill directories or lowering contract thresholds
 - never commit real episode media, recordings, private glossaries, or `__pycache__`/`.pyc`/binary fixtures; `privacy_scan.py --strict` must pass with 0 findings before release
+
+### critical-thinking-truth-razor
+
+- keep `scripts/excalidraw_builder.py` strictly Python 3 stdlib-only, deterministic, and zero-network
+- enforce CLD semantic checks (closed directed loops, R/B negative-edge parity, strict polarity enum `"+"`/`"-"`/`""`) and native Excalidraw `points[0] == [0, 0]` coordinates before delivering any `.excalidraw` file
+- keep `references/excalidraw-cli.md` free of personal vault paths, machine-specific state directories, or public `excalidraw.com` sharing links

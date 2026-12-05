@@ -51,6 +51,7 @@ It does not keep:
 - `codex-retrospective`
 - `conference-video-deck-transcript`
 - `create-cover-illustration`
+- `critical-thinking-truth-razor`
 - `daily-knowledge-brief`
 - `ds-citations`
 - `doc-intelligent-summary`
@@ -102,6 +103,7 @@ Martin-brew-skills/
 │   ├── codex-fluent/
 │   ├── codex-retrospective/
 │   ├── create-cover-illustration/
+│   ├── critical-thinking-truth-razor/
 │   ├── daily-knowledge-brief/
 │   ├── ds-citations/
 │   ├── doc-intelligent-summary/
