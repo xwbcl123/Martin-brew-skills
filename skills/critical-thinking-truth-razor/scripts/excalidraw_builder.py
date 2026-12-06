@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic Excalidraw builder and validator for critical-thinking-truth-razor (v3).
+"""Deterministic Excalidraw builder and validator for critical-thinking-truth-razor (v4).
 
 Standard library only. No network access, no third-party packages.
 
@@ -58,7 +58,7 @@ TYPE_FIELDS = {
              "containerId", "originalText", "lineHeight"],
     "arrow": ["points", "lastCommittedPoint", "startBinding", "endBinding",
               "startArrowhead", "endArrowhead"],
-    "rectangle": [], "ellipse": [], "diamond": [],
+    "rectangle": [], "ellipse": [], "diamond": [], "frame": ["name"],
     "line": ["points", "lastCommittedPoint", "startBinding", "endBinding",
              "startArrowhead", "endArrowhead"],
 }
@@ -700,6 +700,170 @@ def place_sign(sign, path, font_size, rects, paths):
     return (cx - tw / 2.0, cy - th / 2.0, cx + tw / 2.0, cy + th / 2.0)
 
 
+
+def make_frame(fid, name, x, y, w, h):
+    el = base(fid, "frame", x, y, w, h, "#adb5bd", "transparent", stroke_width=2, roughness=0)
+    el["name"] = name
+    return el
+
+
+def make_shape(eid, etype, text, x, y, w, h, color, font_size=14,
+               align="center", style="solid", fill="bg", frame_id=None, stroke_width=2):
+    stroke, bg, strong = palette_for(color)
+    bg_val = {"bg": bg, "strong": strong, "none": "transparent"}[fill]
+    rnd = {"type": 3} if etype == "rectangle" else ({"type": 2} if etype == "diamond" else None)
+    box = base(eid, etype, x, y, w, h, stroke, bg_val,
+               stroke_width=stroke_width, style=style, roughness=1, roundness=rnd)
+    box["frameId"] = frame_id
+    tw, th = text_size(text, font_size)
+    pad_x = 14 if etype == "rectangle" else 18
+    tw_fit = min(tw, max(20, w - 2 * pad_x))
+    th_fit = min(th, max(20, h - 14))
+    tx = x + pad_x if align == "left" else x + (w - tw_fit) / 2.0
+    ty = y + (h - th_fit) / 2.0
+    tid = "txt_" + eid
+    lbl = base(tid, "text", tx, ty, tw_fit, th_fit, "#1e1e1e", "transparent",
+               stroke_width=1, roughness=0)
+    lbl["frameId"] = frame_id
+    lbl.update({
+        "text": text, "fontSize": font_size, "fontFamily": FONT_FAMILY,
+        "textAlign": align, "verticalAlign": "middle", "containerId": eid,
+        "originalText": text, "autoResize": True, "lineHeight": LINE_HEIGHT,
+    })
+    box["boundElements"] = [{"id": tid, "type": "text"}]
+    return [box, lbl]
+
+
+def make_free_arrow(aid, p1, p2, color, style="solid", stroke_width=4):
+    x0, y0 = p1
+    dx, dy = round(p2[0] - x0, 2), round(p2[1] - y0, 2)
+    el = base(aid, "arrow", x0, y0, abs(dx), abs(dy), palette_for(color)[0], "transparent",
+              stroke_width=stroke_width, style=style, roughness=0, roundness={"type": 2})
+    el.update({
+        "points": [[0.0, 0.0], [dx, dy]],
+        "lastCommittedPoint": None,
+        "startBinding": None, "endBinding": None,
+        "startArrowhead": None, "endArrowhead": "arrow",
+    })
+    return el
+
+
+def build_quadrants(scene, q, ox, oy):
+    """Build spacious 2x2 Quadrant Presentation Left Zone (920x560 Frames, clockwise Q2->Q1->Q4->Q3)."""
+    fw, fh, gx, gy = 920, 560, 90, 90
+    x_l, x_r = ox, ox + fw + gx
+    y_t, y_b = oy, oy + fh + gy
+
+    f_names = q.get("frame_names") or [
+        "1 · 论证骨架 (Ch.1-3)",
+        "2 · 三轨判定 (Ch.4-6)",
+        "3 · 审计结论",
+        "4 · 读者反问",
+    ]
+    scene.add(make_frame("frame_p1", f_names[0], x_l, y_t, fw, fh))
+    scene.add(make_frame("frame_p2", f_names[1], x_r, y_t, fw, fh))
+    scene.add(make_frame("frame_p3", f_names[2], x_r, y_b, fw, fh))
+    scene.add(make_frame("frame_p4", f_names[3], x_l, y_b, fw, fh))
+
+    scene.add(make_free_arrow("flow_1_2", (x_l + fw + 14, y_t + fh / 2), (x_r - 14, y_t + fh / 2), "blue", "solid", 4))
+    scene.add(make_free_arrow("flow_2_3", (x_r + fw / 2, y_t + fh + 14), (x_r + fw / 2, y_b - 14), "amber", "solid", 4))
+    scene.add(make_free_arrow("flow_3_4", (x_r - 14, y_b + fh / 2), (x_l + fw + 14, y_b + fh / 2), "green", "solid", 4))
+    scene.add(make_free_arrow("flow_4_1", (x_l + fw / 2, y_b - 14), (x_l + fw / 2, y_t + fh + 14), "purple", "dashed", 3))
+    scene.add(make_free_text("flow_4_1_lbl", "人机迭代校准", x_l + fw / 2 + 14, y_t + fh + 34, 14, palette_for("purple")[0]))
+
+    p1 = q["p1"]
+    h1 = make_free_text("p1_hdr", "显性理由 (Ch.1-2) ⇢ 隐性 CoT 假设 (Ch.3 虚线桥梁) ⇢ 核心结论", x_l + 28, y_t + 18, 14, palette_for("blue")[0])
+    h1["frameId"] = "frame_p1"
+    scene.add(h1)
+
+    reasons = p1.get("reasons", [])[:3]
+    assumps = p1.get("assumptions", [])[:3]
+    ys = [y_t + 64, y_t + 224, y_t + 384]
+    r_boxes, a_boxes = [], []
+    for i, txt in enumerate(reasons):
+        r_boxes.append(scene.add(make_shape("p1_r%d" % (i + 1), "rectangle", txt, x_l + 28, ys[i], 268, 124, "blue", 14, "left", "solid", "bg", "frame_p1")))
+    for i, txt in enumerate(assumps):
+        a_boxes.append(scene.add(make_shape("p1_a%d" % (i + 1), "rectangle", txt, x_l + 356, ys[i], 232, 124, "purple", 14, "center", "dashed", "bg", "frame_p1")))
+    c_box = scene.add(make_shape("p1_conclusion", "rectangle", p1["conclusion"], x_l + 650, y_t + 194, 242, 184, "blue", 15, "center", "solid", "strong", "frame_p1", stroke_width=3))
+    c_rect = rect_of(c_box)
+    for idx, (rb, ab) in enumerate(zip(r_boxes, a_boxes)):
+        rr, ar = rect_of(rb), rect_of(ab)
+        a1 = make_arrow("arr_p1_ra_%d" % (idx + 1), [(rr[2], center(rr)[1]), (ar[0], center(ar)[1])], palette_for("purple")[0], "dashed", rb, ab)
+        a1["frameId"] = "frame_p1"
+        scene.add(a1)
+        ay = center(ar)[1]
+        cy_t = c_rect[1] + 34 if idx == 0 else (c_rect[3] - 34 if idx == 2 else center(c_rect)[1])
+        a2 = make_arrow("arr_p1_ac_%d" % (idx + 1), [(ar[2], ay), ((ar[2] + c_rect[0]) / 2.0, ay * 0.4 + cy_t * 0.6), (c_rect[0], cy_t)], palette_for("purple")[0], "dashed", ab, c_box)
+        a2["frameId"] = "frame_p1"
+        scene.add(a2)
+
+    p2 = q["p2"]
+    g_in = scene.add(make_shape("p2_gate_in", "diamond", p2.get("gate_in", "三轨审计门\n论据能否通关？"), x_r + 350, y_t + 18, 220, 102, "amber", 14, "center", "solid", "strong", "frame_p2"))
+    gi_r = rect_of(g_in)
+    tracks = p2.get("tracks", [])[:3]
+    t_xs = [x_r + 24, x_r + 322, x_r + 620]
+    t_boxes = []
+    for i, tr in enumerate(tracks):
+        col = tr.get("color", ["red", "amber", "green"][i])
+        t_boxes.append((scene.add(make_shape("p2_t%d" % (i + 1), "rectangle", tr["text"], t_xs[i], y_t + 174, 276, 212, col, 14, "left", "solid", "bg", "frame_p2")), col))
+    g_out = scene.add(make_shape("p2_gate_out", "rectangle", p2.get("gate_out", "AND / OR 综合逻辑收敛门\n三轨全过→成立 ｜ 任一破缺→降级或否决"), x_r + 170, y_t + 444, 580, 86, "amber", 14, "center", "solid", "strong", "frame_p2"))
+    go_r = rect_of(g_out)
+    top_anc = [(gi_r[0], center(gi_r)[1]), (center(gi_r)[0], gi_r[3]), (gi_r[2], center(gi_r)[1])]
+    bot_tgt = [(go_r[0] + 90, go_r[1]), (center(go_r)[0], go_r[1]), (go_r[2] - 90, go_r[1])]
+    for i, ((tb, col), p_st, p_eb) in enumerate(zip(t_boxes, top_anc, bot_tgt)):
+        tr = rect_of(tb)
+        tcx = center(tr)[0]
+        pts_in = [p_st, (tcx, p_st[1] + 28), (tcx, tr[1])] if i != 1 else [p_st, (tcx, tr[1])]
+        ai = make_arrow("arr_p2_in_%d" % (i + 1), pts_in, palette_for(col)[0], "solid", g_in, tb)
+        ai["frameId"] = "frame_p2"
+        scene.add(ai)
+        pts_out = [(tcx, tr[3]), (tcx, go_r[1] - 28), p_eb] if i != 1 else [(tcx, tr[3]), p_eb]
+        ao = make_arrow("arr_p2_out_%d" % (i + 1), pts_out, palette_for(col)[0], "solid", tb, g_out)
+        ao["frameId"] = "frame_p2"
+        scene.add(ao)
+
+    p3 = q["p3"]
+    h3 = make_free_text("p3_hdr", "原文/市场主流说法  ──[三轨判定裁决]──▶  独立审计结论（非事实复述）", x_r + 28, y_b + 18, 14, palette_for("green")[0])
+    h3["frameId"] = "frame_p3"
+    scene.add(h3)
+    v_ys = [y_b + 70, y_b + 228, y_b + 386]
+    for i, row in enumerate(p3.get("verdicts", [])[:3]):
+        col = row.get("color", ["blue", "amber", "green"][i])
+        cb = scene.add(make_shape("p3_c%d" % (i + 1), "rectangle", row["claim"], x_r + 28, v_ys[i], 240, 124, "gray", 14, "center", "solid", "strong", "frame_p3"))
+        vb = scene.add(make_shape("p3_v%d" % (i + 1), "rectangle", row["verdict"], x_r + 408, v_ys[i], 484, 124, col, 14, "left", "solid", "bg", "frame_p3"))
+        cr, vr = rect_of(cb), rect_of(vb)
+        cy = center(cr)[1]
+        av = make_arrow("arr_p3_%d" % (i + 1), [(cr[2], cy), (vr[0], cy)], palette_for(col)[0], "solid", cb, vb)
+        av["strokeWidth"] = 3
+        av["frameId"] = "frame_p3"
+        scene.add(av)
+        if row.get("basis"):
+            bl = make_free_text("lbl_p3_%d" % (i + 1), row["basis"], (cr[2] + vr[0]) / 2.0 - 34, cy - 28, 13, palette_for(col)[0])
+            bl["frameId"] = "frame_p3"
+            scene.add(bl)
+
+    p4 = q["p4"]
+    h4 = make_free_text("p4_hdr", "Ch.7 放射思考脑图：AI 辅助审视拆解 ↔ 交还给人独立判断", x_l + 28, y_b + 18, 14, palette_for("purple")[0])
+    h4["frameId"] = "frame_p4"
+    scene.add(h4)
+    hub = scene.add(make_shape("p4_hub", "ellipse", p4.get("hub", "🧭 人机互练\nAI 审视 ↔ 人做判断\n你会修正哪条？"), x_l + 335, y_b + 225, 250, 130, "purple", 14, "center", "solid", "strong", "frame_p4", stroke_width=3))
+    hr = rect_of(hub)
+    q_pos = [
+        (x_l + 28,  y_b + 66,  (hr[0], hr[1] + 28), (x_l + 314, y_b + 150)),
+        (x_l + 606, y_b + 66,  (hr[2], hr[1] + 28), (x_l + 606, y_b + 150)),
+        (x_l + 28,  y_b + 402, (hr[0], hr[3] - 28), (x_l + 314, y_b + 436)),
+        (x_l + 606, y_b + 402, (hr[2], hr[3] - 28), (x_l + 606, y_b + 436)),
+    ]
+    for i, qtxt in enumerate(p4.get("questions", [])[:4]):
+        qx, qy, ps, pe = q_pos[i]
+        qb = scene.add(make_shape("p4_q%d" % (i + 1), "rectangle", qtxt, qx, qy, 286, 124, "purple", 14, "left", "solid", "bg", "frame_p4"))
+        aq = make_arrow("arr_p4_%d" % (i + 1), [ps, pe], palette_for("purple")[0], "solid", hub, qb)
+        aq["frameId"] = "frame_p4"
+        scene.add(aq)
+
+    return (x_l, y_t, x_r + fw, y_b + fh)
+
+
 def build_cld(scene, cld, ox, oy):
     spec_errors = validate_cld_spec(cld)
     if spec_errors:
@@ -816,22 +980,40 @@ def build_cld(scene, cld, ox, oy):
 
 def build_scene(spec):
     scene = Scene()
-    pad, header_h = 40, 60
-    left = build_mindmap(scene, spec["mindmap"], pad + 20, pad + header_h + 20)
-    right = build_cld(scene, spec["cld"], left[2] + pad + 60, pad + header_h + 20)
-    left_zone = (pad, pad, left[2] + pad)
-    right_zone = (right[0] - 40, pad, right[2] + pad)
-    height = max(left[3], right[3]) + pad
-    zone_elements = []
-    for x0, x1, title, stroke in ((left_zone[0], left_zone[2], spec.get("left_title", ""), "#1971c2"),
-                                  (right_zone[0], right_zone[2], spec.get("right_title", ""), "#2b8a3e")):
-        zone_elements.append(base("zone_%d" % x0, "rectangle", x0, pad, x1 - x0,
-                                  height - 2 * pad, stroke, "#f8f9fa", style="dashed",
-                                  roughness=0, roundness={"type": 3}))
-        if title:
-            zone_elements.append(make_free_text("title_%d" % x0, title, x0 + 24,
-                                                pad + 18, 22, "#1e1e1e"))
-    scene.elements = zone_elements + scene.elements
+    pad, header_h = 40, 70
+    if "quadrants" in spec:
+        left = build_quadrants(scene, spec["quadrants"], pad, pad + header_h)
+        right = build_cld(scene, spec["cld"], left[2] + 90, pad + header_h + 20)
+        div_x = left[2] + 45
+        height = max(left[3], right[3]) + pad
+        header_els = []
+        if spec.get("main_title"):
+            header_els.append(make_free_text("main_title", spec["main_title"], pad, 20, 24, "#1e1e1e"))
+        if spec.get("left_title"):
+            header_els.append(make_free_text("left_title", spec["left_title"], pad, 64, 16, "#495057"))
+        if spec.get("right_title"):
+            header_els.append(make_free_text("right_title", spec["right_title"], div_x + 45, 64, 18, "#2b8a3e"))
+        div = base("zone_divider", "line", div_x, 60, 0, height - 60, "#adb5bd", "transparent", stroke_width=2, style="dashed", roughness=0)
+        div.update({"points": [[0.0, 0.0], [0.0, round(height - 60, 2)]], "lastCommittedPoint": None,
+                    "startBinding": None, "endBinding": None, "startArrowhead": None, "endArrowhead": None})
+        header_els.append(div)
+        scene.elements = header_els + scene.elements
+    else:
+        left = build_mindmap(scene, spec["mindmap"], pad + 20, pad + header_h + 10)
+        right = build_cld(scene, spec["cld"], left[2] + pad + 60, pad + header_h + 10)
+        left_zone = (pad, pad, left[2] + pad)
+        right_zone = (right[0] - 40, pad, right[2] + pad)
+        height = max(left[3], right[3]) + pad
+        zone_elements = []
+        for x0, x1, title, stroke in ((left_zone[0], left_zone[2], spec.get("left_title", ""), "#1971c2"),
+                                      (right_zone[0], right_zone[2], spec.get("right_title", ""), "#2b8a3e")):
+            zone_elements.append(base("zone_%d" % x0, "rectangle", x0, pad, x1 - x0,
+                                      height - 2 * pad, stroke, "#f8f9fa", style="dashed",
+                                      roughness=0, roundness={"type": 3}))
+            if title:
+                zone_elements.append(make_free_text("title_%d" % x0, title, x0 + 24,
+                                                    pad + 18, 22, "#1e1e1e"))
+        scene.elements = zone_elements + scene.elements
     return {
         "type": "excalidraw", "version": 2, "elements": scene.elements,
         "appState": {"gridSize": None, "viewBackgroundColor": "#ffffff"}, "files": {},
@@ -866,7 +1048,7 @@ def validate(scene):
         if el.get("id") in by_id:
             errors.append("%s: duplicate id" % el.get("id"))
         by_id[el.get("id")] = el
-    zones = [el for el in elements if str(el.get("id", "")).startswith("zone_")]
+    zones = [el for el in elements if el.get("type") == "rectangle" and str(el.get("id", "")).startswith("zone_")]
     for i in range(len(zones)):
         for j in range(i + 1, len(zones)):
             if overlap(rect_of(zones[i]), rect_of(zones[j]), -1):
@@ -878,6 +1060,14 @@ def validate(scene):
             c = center(rect_of(el))
             if not any(inside((c[0], c[1], c[0], c[1]), rect_of(z), 0) for z in zones):
                 errors.append("%s is outside every zone" % el.get("id"))
+    frames = {el["id"]: rect_of(el) for el in elements if el.get("type") == "frame"}
+    for el in elements:
+        fid = el.get("frameId")
+        if fid:
+            if fid not in frames:
+                errors.append("%s: unknown frameId %s" % (el.get("id"), fid))
+            elif not inside(rect_of(el), frames[fid], tol=2):
+                errors.append("%s: sticks out of frame %s" % (el.get("id"), fid))
     solid = [el for el in elements
              if el.get("type") in ("rectangle", "ellipse", "diamond")
              and not str(el.get("id", "")).startswith("zone_")]
@@ -942,8 +1132,8 @@ def validate(scene):
             if same_path(p1, p2):
                 errors.append("%s and %s follow the same path and hide each other" % (a1["id"], a2["id"]))
                 continue
-            b1 = {a1.get("startBinding", {}).get("elementId"), a1.get("endBinding", {}).get("elementId")} - {None}
-            b2 = {a2.get("startBinding", {}).get("elementId"), a2.get("endBinding", {}).get("elementId")} - {None}
+            b1 = {(a1.get("startBinding") or {}).get("elementId"), (a1.get("endBinding") or {}).get("elementId")} - {None}
+            b2 = {(a2.get("startBinding") or {}).get("elementId"), (a2.get("endBinding") or {}).get("elementId")} - {None}
             if not (b1 & b2) and paths_cross(p1, p2):
                 warnings.append("%s crosses %s" % (a1["id"], a2["id"]))
 
@@ -968,39 +1158,69 @@ def validate(scene):
 # -------------------------------------------------------------------- main --
 
 TEMPLATE = {
-    "left_title": "左区：批判性思维论证解剖 (Mindmap — Truth Razor)",
+    "main_title": "Truth-Razor 七章全景剖析：核心议题标题",
+    "left_title": "左区：四象限递进架构（Q2 论证骨架 → Q1 三轨判定 → Q4 审计结论 → Q3 读者脑图）",
     "right_title": "右区：系统动力学因果回路图 (CLD)",
-    "mindmap": {
-        "root": {"text": "核心命题：一句话主张", "color": "gray"},
-        "branches": [
-            {"text": "🎯 核心论证骨架\n(Ch.1-2)", "color": "blue", "leaves": [
-                {"text": "理由 1 → 结论 (P1)", "color": "blue"},
-                {"text": "理由 2 → 结论 (P2)", "color": "blue"}]},
-            {"text": "🔍 隐含假设\n(Ch.3)", "color": "purple", "leaves": [
-                {"text": "未说明的关键前提 (P2)", "color": "purple"}]},
-            {"text": "⚠️ 论证谬误排查\n(Ch.4 红队)", "color": "red", "leaves": [
-                {"text": "滑坡：只有增强链，无负反馈 (P3)", "color": "red"}]},
-            {"text": "⚖️ 论证强度评估\n(Ch.5 蓝队)", "color": "amber", "leaves": [
-                {"text": "归纳推理 · 强度：中弱 (缺对照组)", "color": "amber"}]},
-            {"text": "🧪 证据五维审计\n(Ch.6 绿/黄/红)", "color": "green", "leaves": [
-                {"text": "🟢 [高] 来源独立且可复核 (P1)", "color": "green"},
-                {"text": "🔴 [低] 利益相关方自述 (P4)", "color": "red"}]},
+    "quadrants": {
+        "frame_names": [
+            "1 · 论证骨架 (Ch.1-3)",
+            "2 · 三轨判定 (Ch.4-6)",
+            "3 · 审计结论",
+            "4 · 读者反问"
         ],
+        "p1": {
+            "reasons": [
+                "理由① 显性论据 A\n来自原文核心事实 (P1)",
+                "理由② 显性论据 B\n来自数据或案例支撑 (P2)",
+                "理由③ 显性论据 C\n来自对比或趋势推演 (P3)"
+            ],
+            "assumptions": [
+                "隐性 CoT 假设①\n前提 A ≠ 自动推出结论",
+                "隐性 CoT 假设②\n样本工况 ≠ 全局普适",
+                "隐性 CoT 假设③\n短期波动 ≠ 长期定局"
+            ],
+            "conclusion": "【核心结论中心】\n一句话概括作者\n试图证明的核心主张"
+        },
+        "p2": {
+            "gate_in": "三轨审计门\n论据能否通关？",
+            "tracks": [
+                {"color": "red", "text": "⚠️ 轨① 谬误排雷 (Ch.4 红队)\n• 草率概括：局部工况外推全局\n• 不当类比：忽视机制差异\n• 滑坡谬误：忽略调节回路"},
+                {"color": "amber", "text": "⚖️ 轨② 强度测试 (Ch.5 蓝队)\n• 强：一手公告与可核查数据\n• 中弱：缺少对照组或基准期\n• 弱：单凭匿名传言做强推论"},
+                {"color": "green", "text": "🧪 轨③ 证据五维 (Ch.6 验真)\n• 🟢 高：独立一手机构数据\n• 🟡 中：权威但有口径限定\n• 🔴 低：利益相关方自述传言"}
+            ],
+            "gate_out": "AND / OR 综合逻辑收敛门\n三轨全部通过 (AND) → 结论成立 ｜ 任一轨道破缺 (OR) → 降级或否决"
+        },
+        "p3": {
+            "verdicts": [
+                {"claim": "主流说法 ①\n「原文主张 A」", "basis": "证词/数据矛盾", "verdict": "❌ 否决：独立审计裁决说明\n指出关键漏洞与边界条件", "color": "blue"},
+                {"claim": "主流说法 ②\n「原文主张 B」", "basis": "受限条件成立", "verdict": "⚠️ 部分成立：核心机制可验\n但仍受外部调节回路约束", "color": "amber"},
+                {"claim": "主流说法 ③\n「原文主张 C」", "basis": "短期过度外推", "verdict": "❌ 否决：属长期慢变量\n市场短期情绪定价过头", "color": "green"}
+            ]
+        },
+        "p4": {
+            "hub": "🧭 人机互练\nAI 审视 ↔ 人做判断\n你会修正哪条结论？",
+            "questions": [
+                "❓ 反问 1 · 工况边界\n抽掉最有利的隐含前提后，\n核心结论是否依然成立？",
+                "❓ 反问 2 · 二阶传导\n这一变化会如何反向影响\n上下游关键参与方的决策？",
+                "❓ 反问 3 · 主导回路\n未来一年真正决定格局的，\n是增强回路 R1 还是平衡回路 B1？",
+                "🧭 反问 4 · 个人立场校准\n经 AI 辅助审视证据与假设后，\n你会修正原本的哪条判断？"
+            ]
+        }
     },
     "cld": {
         "nodes": [
             {"id": "a", "text": "变量 A"},
             {"id": "b", "text": "变量 B"},
-            {"id": "c", "text": "变量 C"},
+            {"id": "c", "text": "变量 C"}
         ],
         "edges": [
             {"from": "a", "to": "b", "polarity": "+", "color": "blue"},
             {"from": "b", "to": "c", "polarity": "+", "color": "blue", "delay": True},
-            {"from": "c", "to": "a", "polarity": "-", "color": "blue"},
+            {"from": "c", "to": "a", "polarity": "-", "color": "blue"}
         ],
         "loops": [{"id": "B1", "kind": "B", "text": "负反馈纠偏回路", "nodes": ["a", "b", "c"], "color": "blue"}],
-        "diagnosis": "一句话诊断：哪条回路主导，延迟如何影响结果。",
-    },
+        "diagnosis": "一句话诊断：哪条回路主导，延迟如何影响结果。"
+    }
 }
 
 

@@ -4,6 +4,12 @@ All notable changes to this repository will be documented in this file.
 
 The format is intentionally lightweight and practical for a personal-but-shareable skills repository.
 
+## 2026-12-06
+
+### Changed
+
+- `critical-thinking-truth-razor` (v4): upgraded default left-zone layout to a spacious 2x2 Four-Quadrant Presentation Canvas (`920x560` Frames, clockwise `Q2 -> Q1 -> Q4 -> Q3` with dashed `4 -> 1` calibration loop) using tailored structural diagram grammar per quadrant (CoT dashed-assumption graph, Diamond + 3-Track + AND/OR gate, Claim-to-Verdict lanes, Radial Mindmap) while preserving legacy `"mindmap"` compatibility and requiring per-quadrant expanded Mermaid sub-diagrams in paired Markdown notes.
+
 ## 2026-12-05
 
 ### Added
