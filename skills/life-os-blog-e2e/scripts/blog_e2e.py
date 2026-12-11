@@ -931,7 +931,7 @@ def next_stage_downstream(stage):
 
 
 def record_stage(cfg, store, run, stage, file_arg, *, context_id, adaptations, note, base_revision=None,
-                 instruction=None):
+                 instruction=None, editorial_binding_event=None):
     if stage not in STAGES:
         raise Refuse("unknown_stage", stage=stage)
     bad = [a for a in adaptations if a not in ADAPTATIONS]
@@ -963,6 +963,42 @@ def record_stage(cfg, store, run, stage, file_arg, *, context_id, adaptations, n
     records = run["stages"].setdefault(stage, [])
     last = records[-1] if records else None
     if last and last["sha256"] == sha and last["state"] == "committed":
+        if instruction is not None:
+            # Bind a no-content-change instruction only to the exact active, frozen revision.
+            # This preserves its existing unused publication approval, not its editorial verdict.
+            art = {"path": rel, "sha256": sha, "stage": stage, "rev": last["rev"]}
+            if (base_revision != last["rev"] or run["article"] != art
+                    or run["revision"] != last["rev"] or last.get("stale")
+                    or not run.get("frozen") or run.get("published")
+                    or (store.run_dir(run["run_id"]) / "publish.json").exists()):
+                raise Refuse("unchanged_instruction_scope_mismatch")
+            if (store.run_dir(run["run_id"]) / "editorial-acceptance-v1.json").exists():
+                raise Refuse("editorial_acceptance_already_bound")
+            digest, body, _ = article_digest(cfg, run)
+            if (run["frozen"].get("scope") != "publish"
+                    or run["frozen"].get("digest") != digest
+                    or run["frozen"].get("body") != body):
+                raise Refuse("unchanged_instruction_frozen_changed")
+            if last.get("instruction") is not None:
+                if editorial_binding_event is None:
+                    raise Refuse("revision_instruction_already_bound")
+                if run.get("editorial_instruction") is not None:
+                    raise Refuse("editorial_instruction_already_bound")
+                run["editorial_instruction"] = {
+                    "instruction": instruction, "revision": last["rev"], "article_sha256": sha,
+                    "digest": digest, "session_id": editorial_binding_event["session_id"],
+                    "event_sha256": sha_text(json.dumps(editorial_binding_event, sort_keys=True))}
+                status = "unchanged_editorial_instruction_bound"
+            else:
+                last["instruction"] = instruction
+                status = "unchanged_instruction_bound"
+            run["validation"] = None
+            store.event(run, "bind_unchanged_revision_instruction", stage=stage, rev=last["rev"],
+                        message_id=instruction["message_id"], digest=digest)
+            store.save(run)
+            return {"status": status, "stage": stage,
+                    "revision": last["rev"], "commit": last["commit"], "digest": digest,
+                    "approvals": "preserved", "grants_publish": False}
         return {"status": "unchanged", "stage": stage, "revision": last["rev"], "commit": last["commit"]}
     if last and last["state"] == "pending_commit" and last["sha256"] == sha:
         rev_rec = last  # resume an interrupted commit; no new revision
@@ -1033,11 +1069,22 @@ def cmd_revise(cfg, store, args):
     with store.lock(run["run_id"]):
         run = store.load(run["run_id"])
         instr = read_text_arg(args)
+        editorial_binding_event = None
+        if args.session_id:
+            records = run["stages"].get(args.stage) or []
+            if (not records or records[-1].get("instruction") is None
+                    or sha_file(safe_path(cfg.blogs_root, args.file)) != records[-1].get("sha256")):
+                raise Refuse("editorial_binding_requires_unchanged_instruction")
+            editorial_binding_event = editorial_event(cfg, store, run, args.session_id, args.message_id, require_binding=False)
+            if (editorial_binding_event["text"] != instr or str(editorial_binding_event["sender_id"]) != str(args.user_id)
+                    or args.voice_ref or args.transcript_source):
+                raise Unauthorized("editorial_event_rejected")
         rec = save_input(store, run, args, instr, "voice" if args.voice_ref else "revision-instruction")
         adapt = [a for a in (args.adaptations or "").split(",") if a]
         res = record_stage(cfg, store, run, args.stage, args.file, context_id=args.context_id, adaptations=adapt,
                            note=f"revision from message {args.message_id}", base_revision=args.base_revision,
-                           instruction={"input": rec["n"], "message_id": str(args.message_id)})
+                           instruction={"input": rec["n"], "message_id": str(args.message_id)},
+                           editorial_binding_event=editorial_binding_event)
         run = store.load(run["run_id"])
         idx = store.index()
         idx["messages"][mkey] = run["run_id"]
@@ -1298,9 +1345,257 @@ def cmd_import_authorization(cfg, store, args):
     return {"status": "imported", "approval_id": aid, "digest": cur}
 
 
+# ---------------------------------------------------------------- article-scoped editorial acceptance (not publication approval)
+
+EDITORIAL_DIMENSION = "Anti-AI 质量"
+EDITORIAL_DIMENSIONS = {"分类合法性", "Front Matter 完整性", "结构与格式", "资产路径一致性", "图片 SEO 质量", EDITORIAL_DIMENSION}
+# Deliberately closed, affirmative grammar; ambiguity requires a new direct author message.
+EDITORIAL_TEXT_RE = re.compile(r"(?:挺好的[。！]\s*)?(?:本篇|这篇文章的)?文字预检不通过项可以忽略[。！].*", re.S)
+EDITORIAL_CONTRADICTION_RE = re.compile(r"不要|不能|不可以|不可忽略|并非|不是|不同意|不接受|没有|没同意|不应|不准|不得|不予|不算|不代表|未接受|未同意|无效|作废|拒绝|否认|撤回|取消|反对|引用|转述|假设|如果|[\"'“”「」『』`<>]")
+
+
+def editorial_event(cfg, store, run, session_id, message_id, *, require_binding=True):
+    ev = lookup_inbound_event(cfg, session_id, message_id)
+    if not ev:
+        raise Unauthorized("editorial_event_unverifiable")
+    text = ev.get("text")
+    if (str(ev.get("session_id")) != str(session_id) or str(ev.get("message_id")) != str(message_id)
+            or str(ev.get("chat_id")) != cfg.chat_id or str(ev.get("thread_id")) != cfg.thread_id
+            or str(ev.get("sender_id")) not in cfg.allowed or ev.get("kind") != "direct"
+            or any(ev.get(k) for k in ("forwarded", "is_forwarded", "forward_origin", "quote", "quoted_text", "voice_ref", "transcript_source", "synthetic"))
+            or not isinstance(text, str) or not EDITORIAL_TEXT_RE.fullmatch(text)
+            or EDITORIAL_CONTRADICTION_RE.search(text)):
+        raise Unauthorized("editorial_event_rejected")
+    if not require_binding:
+        return {k: ev[k] for k in ("session_id", "message_id", "sender_id", "chat_id", "thread_id", "kind", "text")}
+    # A revision instruction must already bind this exact event to this exact article revision.
+    art = run["article"]
+    stage = next((r for r in run["stages"].get(art["stage"], []) if r["rev"] == art["rev"]), {})
+    instr = stage.get("instruction") or {}
+    if instr.get("message_id") != str(message_id):
+        binding = run.get("editorial_instruction") or {}
+        event = {k: ev[k] for k in ("session_id", "message_id", "sender_id", "chat_id", "thread_id", "kind", "text")}
+        if (set(binding) != {"instruction", "revision", "article_sha256", "digest", "session_id", "event_sha256"}
+                or binding["revision"] != art["rev"] or binding["article_sha256"] != art["sha256"]
+                or binding["digest"] != (run.get("frozen") or {}).get("digest")
+                or str(binding["session_id"]) != str(session_id)
+                or binding["event_sha256"] != sha_text(json.dumps(event, sort_keys=True))):
+            raise Unauthorized("editorial_event_not_bound_to_revision")
+        instr = binding["instruction"]
+    inputs = [r for r in run["inputs"] if r.get("n") == instr.get("input")
+              and r.get("message_id") == str(message_id) and r.get("trust") == "user-direct"
+              and r.get("kind") == "revision-instruction" and r.get("user_id") == str(ev["sender_id"])
+              and r.get("text_sha256") == sha_text(text)]
+    if (run.get("origin_kind") != "telegram" or run["origin"] != f"{cfg.chat_id}:{cfg.thread_id}"
+            or store.index()["messages"].get(msg_key(cfg, message_id)) != run["run_id"]
+            or instr.get("message_id") != str(message_id) or stage.get("sha256") != art["sha256"]
+            or stage.get("state") != "committed" or stage.get("stale") or len(inputs) != 1):
+        raise Unauthorized("editorial_event_not_bound_to_revision")
+    inp = inputs[0]
+    expected = f"runs/{run['run_id']}/inputs/{inp['n']:04d}-{message_id}.md"
+    if inp.get("text_file") != expected or sha_file(safe_path(store.dir, expected)) != sha_text(text):
+        raise Unauthorized("editorial_input_changed")
+    return {k: ev[k] for k in ("session_id", "message_id", "sender_id", "chat_id", "thread_id", "kind", "text")}
+
+
+def editorial_validator(cfg):
+    script = safe_path(cfg.blogs_root, "00-admin/scripts/publish_preflight.py")
+    # Include local Python dependencies, not just the entry script. No configurable bypass.
+    return {"python": cfg.python, "controller_sha256": sha_file(Path(__file__)),
+            "sources": {p.name: sha_file(safe_path(cfg.blogs_root, p)) for p in sorted(script.parent.glob("*.py"))}}
+
+
+def editorial_scope(cfg, run):
+    cur, body, _ = article_digest(cfg, run)
+    frozen = run.get("frozen") or {}
+    if (frozen.get("scope") != "publish" or frozen.get("digest") != cur or frozen.get("body") != body
+            or run["article"]["sha256"] != body["article_sha256"]
+            or run["revision"] != run["article"]["rev"]):
+        raise Refuse("editorial_scope_stale")
+    return {"run_id": run["run_id"], "revision": run["revision"], "article": run["article"], "digest": cur,
+            "frozen_body": body, "state_dir": str(cfg.state_dir.resolve()),
+            "validator": editorial_validator(cfg)}
+
+
+def editorial_raw(cfg, store, run, rc, out, err, report):
+    raw = {"rc": rc, "stdout": out, "stderr": err, "report": report}
+    raw_sha = sha_text(json.dumps(raw, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
+    rel = f"editorial-evidence/raw-{raw_sha}.json"
+    p = safe_path(store.run_dir(run["run_id"]), rel, must_exist=False)
+    if p.exists():
+        if sha_file(p) != raw_sha:
+            raise Refuse("editorial_raw_conflict")
+    else:
+        write_json(p, raw)
+    return {"path": rel, "sha256": raw_sha}
+
+
+def editorial_report_hash(cfg, run, raw):
+    """Only a complete known six-dimension report with the sole editorial FAIL qualifies."""
+    report = raw.get("report")
+    if (raw.get("rc") != 2 or raw.get("stderr") != "" or not isinstance(report, dict)
+            or set(report) != {"file", "stage", "checked_at", "passed", "failed_dimensions", "dimensions", "anti_ai_checklist"}
+            or report.get("passed") is not False or report.get("failed_dimensions") != [EDITORIAL_DIMENSION]
+            or report.get("stage") != "publish" or report.get("file") != str(safe_path(cfg.blogs_root, run["article"]["path"]))
+            or not isinstance(report.get("checked_at"), str)
+            or not re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}", report["checked_at"])):
+        raise Refuse("editorial_report_not_eligible")
+    def unique_object(pairs):
+        obj = {}
+        for k, v in pairs:
+            if k in obj:
+                raise ValueError("duplicate report key")
+            obj[k] = v
+        return obj
+    try:
+        if json.loads(raw["stdout"], object_pairs_hook=unique_object) != report:
+            raise ValueError("stdout/report mismatch")
+    except (ValueError, TypeError, KeyError):
+        raise Refuse("editorial_report_not_eligible")
+    dims = report["dimensions"]
+    if not isinstance(dims, dict) or set(dims) != EDITORIAL_DIMENSIONS:
+        raise Refuse("editorial_report_not_eligible")
+    for name, d in dims.items():
+        if (not isinstance(d, dict) or set(d) != {"passed", "issues", "warnings"}
+                or d["passed"] is not (name != EDITORIAL_DIMENSION)
+                or any(not isinstance(d[k], list) or any(not isinstance(x, str) for x in d[k]) for k in ("issues", "warnings"))
+                or (name != EDITORIAL_DIMENSION and d["issues"]) or (name == EDITORIAL_DIMENSION and not d["issues"])):
+            raise Refuse("editorial_report_not_eligible")
+    checklist = report["anti_ai_checklist"]
+    if (not isinstance(checklist, list) or not checklist
+            or any(not isinstance(x, dict) or set(x) != {"item", "passed"}
+                   or not isinstance(x["item"], str) or type(x["passed"]) is not bool for x in checklist)
+            or not any(x["passed"] is False for x in checklist)):
+        raise Refuse("editorial_report_not_eligible")
+    # checked_at is generated on every invocation; retain it in raw evidence, exclude ONLY it from equivalence.
+    return sha_text(json.dumps({k: v for k, v in report.items() if k != "checked_at"}, sort_keys=True))
+
+
+COMBINED_RE = re.compile(r"批准发布 (r-[0-9a-f]{12}) ([0-9a-f]{64}) 并接受本篇文字预检不通过项。")
+
+
+def combined_event(cfg, run, session_id, message_id):
+    ev = lookup_inbound_event(cfg, session_id, message_id)
+    if not ev:
+        raise Unauthorized("inbound_event_not_found")
+    text = ev.get("text")
+    m = COMBINED_RE.fullmatch(text) if isinstance(text, str) else None
+    if (str(ev.get("session_id")) != str(session_id) or str(ev.get("message_id")) != str(message_id)
+            or str(ev.get("chat_id")) != cfg.chat_id or str(ev.get("thread_id")) != cfg.thread_id
+            or str(ev.get("sender_id")) not in cfg.allowed or ev.get("kind") != "direct"
+            or any(ev.get(k) for k in ("forwarded", "is_forwarded", "forward_origin", "quote", "quoted_text", "voice_ref", "transcript_source", "synthetic"))
+            or not m or m.group(1) != run["run_id"] or m.group(2) != (run.get("frozen") or {}).get("digest")
+            or run.get("origin_kind") != "telegram" or run.get("origin") != f"{cfg.chat_id}:{cfg.thread_id}"):
+        raise Unauthorized("combined_event_rejected")
+    return {k: ev[k] for k in ("session_id", "message_id", "sender_id", "chat_id", "thread_id", "kind", "text")}
+
+
+def verify_editorial_acceptance(cfg, store, run, rec, res, *, allow_pending=False):
+    if (not isinstance(rec, dict) or set(rec) != {"version", "scope", "dimensions", "session_id", "message_id", "event_sha256", "original_raw", "report_sha256", "at"}
+            or type(rec.get("version")) is not int or rec.get("version") not in (1, 2) or rec.get("scope") != editorial_scope(cfg, run)):
+        raise Refuse("editorial_acceptance_stale")
+    if rec["version"] == 2:
+        ev = combined_event(cfg, run, rec["session_id"], rec["message_id"])
+        aid = "tg-" + sha_text(f"{rec['session_id']}|{rec['message_id']}")[:10]
+        matches = [a for a in approvals_of(store, run) if a.get("id") == aid]
+        if not allow_pending and (len(matches) != 1 or matches[0].get("digest") != rec["scope"]["digest"]
+                or matches[0].get("session_id") != str(rec["session_id"]) or matches[0].get("message_id") != str(rec["message_id"])
+                or matches[0].get("actor") != str(ev["sender_id"]) or matches[0].get("kind") != "telegram"
+                or matches[0].get("scope") != "publish" or matches[0].get("state") not in ("valid", "used")):
+            raise Refuse("combined_approval_missing_or_invalid")
+    else:
+        ev = editorial_event(cfg, store, run, rec["session_id"], rec["message_id"])
+    if rec.get("event_sha256") != sha_text(json.dumps(ev, sort_keys=True)) or rec.get("dimensions") != [EDITORIAL_DIMENSION]:
+        raise Refuse("editorial_acceptance_event_changed")
+    orig = rec["original_raw"]
+    p = safe_path(store.run_dir(run["run_id"]), orig["path"])
+    if (not re.fullmatch(r"[0-9a-f]{64}", orig["sha256"])
+            or orig["path"] != f"editorial-evidence/raw-{orig['sha256']}.json" or sha_file(p) != orig["sha256"]):
+        raise Refuse("editorial_original_report_changed")
+    report_sha = editorial_report_hash(cfg, run, read_json(p))
+    current_ref = res["raw_preflight"]
+    current = (read_json(safe_path(store.run_dir(run["run_id"]), current_ref["path"]))
+               if "path" in current_ref else current_ref)
+    if (rec.get("report_sha256") != report_sha or editorial_report_hash(cfg, run, current) != report_sha
+            or res["issues"] != [{"source": "publish_preflight", "rc": 2, "failed": [EDITORIAL_DIMENSION], "stderr": ""}]):
+        raise Refuse("editorial_report_changed_or_other_failure")
+    return {"state": "author_accepted", "dimensions": [EDITORIAL_DIMENSION], "grants_publish": False,
+            "session_id": rec["session_id"], "message_id": rec["message_id"], "original_raw": orig}
+
+
+def cmd_accept_editorial(cfg, store, args):
+    if not re.fullmatch(r"[0-9a-f]{64}", args.digest):
+        raise Refuse("bad_digest")
+    with store.lock(args.run):
+        run = store.load(args.run)
+        scope = editorial_scope(cfg, run)
+        if args.digest != scope["digest"]:
+            raise Refuse("digest_mismatch")
+        ev = editorial_event(cfg, store, run, args.session_id, args.message_id)
+        res = run_validation(cfg, store, run, apply_editorial=False)
+        p = safe_path(store.run_dir(args.run), "editorial-acceptance-v1.json", must_exist=False)
+        old = read_json(p)
+        if old is not None:
+            verify_editorial_acceptance(cfg, store, run, old, res)
+            return {"status": "already_accepted_editorial", "grants_publish": False}
+        raw = read_json(safe_path(store.run_dir(args.run), res["raw_preflight"]["path"]))
+        rec = {"version": 1, "scope": scope, "dimensions": [EDITORIAL_DIMENSION], "session_id": args.session_id,
+               "message_id": args.message_id, "event_sha256": sha_text(json.dumps(ev, sort_keys=True)),
+               "original_raw": res["raw_preflight"], "report_sha256": editorial_report_hash(cfg, run, raw), "at": now()}
+        verify_editorial_acceptance(cfg, store, run, rec, res)
+        write_json(p, rec)
+        store.event(run, "accept_editorial", digest=args.digest, message_id=args.message_id, grants_publish=False)
+    return {"status": "accepted_editorial", "dimensions": [EDITORIAL_DIMENSION], "digest": args.digest,
+            "raw_passed": False, "raw_rc": raw["rc"], "grants_publish": False}
+
+
+def cmd_approve_with_editorial(cfg, store, args):
+    if not re.fullmatch(r"[0-9a-f]{64}", args.digest):
+        raise Refuse("bad_digest")
+    with store.lock(args.run):
+        run = store.load(args.run)
+        scope = editorial_scope(cfg, run)
+        if args.digest != scope["digest"]:
+            raise Refuse("digest_mismatch")
+        ev = combined_event(cfg, run, args.session_id, args.message_id)
+        if (store.run_dir(args.run) / "publish.json").exists():
+            raise Refuse("publish_journal_exists")
+        aid = "tg-" + sha_text(f"{args.session_id}|{args.message_id}")[:10]
+        apps = [a for a in approvals_of(store, run) if a.get("id") == aid]
+        expected = {"id": aid, "digest": args.digest, "actor": str(ev["sender_id"]), "kind": "telegram",
+                    "scope": "publish", "state": "valid", "session_id": str(args.session_id),
+                    "message_id": str(args.message_id), "uses": 0}
+        if len(apps) > 1 or (apps and any(apps[0].get(k) != v for k, v in expected.items())):
+            raise Refuse("combined_approval_conflict")
+        res = run_validation(cfg, store, run, apply_editorial=False, persist_raw=False)
+        raw = res["raw_preflight"]
+        report_sha = editorial_report_hash(cfg, run, raw)
+        if res["issues"] != [{"source": "publish_preflight", "rc": 2, "failed": [EDITORIAL_DIMENSION], "stderr": ""}]:
+            raise Refuse("editorial_report_changed_or_other_failure")
+        p = safe_path(store.run_dir(args.run), "editorial-acceptance-v1.json", must_exist=False)
+        old = read_json(p)
+        if old is not None:
+            if old.get("version") != 2 or str(old.get("session_id")) != str(args.session_id) or str(old.get("message_id")) != str(args.message_id):
+                raise Refuse("editorial_acceptance_already_bound")
+            verify_editorial_acceptance(cfg, store, run, old, res, allow_pending=True)
+        else:
+            if apps:
+                raise Refuse("combined_approval_without_acceptance")
+            ref = editorial_raw(cfg, store, run, raw["rc"], raw["stdout"], raw["stderr"], raw["report"])
+            old = {"version": 2, "scope": scope, "dimensions": [EDITORIAL_DIMENSION], "session_id": args.session_id,
+                   "message_id": args.message_id, "event_sha256": sha_text(json.dumps(ev, sort_keys=True)),
+                   "original_raw": ref, "report_sha256": report_sha, "at": now()}
+            verify_editorial_acceptance(cfg, store, run, old, res, allow_pending=True)
+            write_json(p, old)  # pending alone never clears validation
+        add_approval(store, run, args.digest, str(ev["sender_id"]), "telegram",
+                     {"message_id": str(args.message_id), "session_id": str(args.session_id), "uses": 0}, aid)
+    return {"status": "approved_with_editorial", "approval_id": aid, "digest": args.digest,
+            "raw_passed": False, "raw_rc": 2}
+
+
 # ---------------------------------------------------------------- validate
 
-def run_validation(cfg, store, run):
+def run_validation(cfg, store, run, *, apply_editorial=True, persist_raw=True):
     art = run["article"]
     path = safe_path(cfg.blogs_root, art["path"])
     script = safe_path(cfg.blogs_root, "00-admin/scripts/publish_preflight.py")
@@ -1318,6 +1613,8 @@ def run_validation(cfg, store, run):
             report = json.loads(out[start:])
         except json.JSONDecodeError:
             report = None
+    if not isinstance(report, dict):
+        report = None
     pre_ok = rc == 0 and bool(report) and report.get("passed") is True
     if not pre_ok:
         issues.append({"source": "publish_preflight", "rc": rc, "failed": (report or {}).get("failed_dimensions"),
@@ -1338,6 +1635,18 @@ def run_validation(cfg, store, run):
         issues.append({"source": "controller", "issue": e.reason, **e.detail})
     res = {"article_sha256": sha_bytes(data), "passed": not issues, "issues": issues, "at": now(),
            "report_sha256": sha_text(json.dumps(report, sort_keys=True)) if report else None}
+    raw = {"rc": rc, "stdout": out, "stderr": err, "report": report}
+    res["raw_preflight"] = editorial_raw(cfg, store, run, rc, out, err, report) if persist_raw else raw
+    res["effective_passed"] = res["passed"]
+    if apply_editorial:
+        try:
+            rec = read_json(safe_path(store.run_dir(run["run_id"]), "editorial-acceptance-v1.json", must_exist=False))
+            if rec is not None:
+                res["editorial_acceptance"] = verify_editorial_acceptance(cfg, store, run, rec, res)
+                res["effective_passed"] = True
+        except (Refuse, OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+            res["effective_passed"] = False
+            res["editorial_acceptance"] = {"state": "rejected", "reason": getattr(e, "reason", "invalid_acceptance_record")}
     return res
 
 
@@ -1350,9 +1659,9 @@ def cmd_validate(cfg, store, args):
         run["validation"] = res
         store.event(run, "validate", passed=res["passed"])
         store.save(run)
-    if not res["passed"]:
+    if not res["effective_passed"]:
         raise Refuse("validation_failed", issues=res["issues"])
-    return {"status": "passed", **res}
+    return {"status": "passed" if res["passed"] else "author_accepted_editorial", **res}
 
 
 # ---------------------------------------------------------------- publish
@@ -1730,7 +2039,7 @@ def cmd_publish(cfg, store, args):
                 res = run_validation(cfg, store, run)
                 run["validation"] = res
                 store.save(run)
-                if not res["passed"]:
+                if not res["effective_passed"]:
                     raise Refuse("validation_failed", issues=res["issues"])
                 pub_rel = published_rel(run, art_text)
                 dest = safe_path(cfg.blogs_root, pub_rel, must_exist=False)
@@ -2215,6 +2524,7 @@ def build_parser():
     s.add_argument("--file", required=True)
     s.add_argument("--context-id", required=True)
     s.add_argument("--base-revision", type=int, required=True)
+    s.add_argument("--session-id", help="authenticate a separate editorial-only no-op instruction")
     s.add_argument("--text")
     s.add_argument("--text-file")
     s.add_argument("--voice-ref")
@@ -2241,6 +2551,16 @@ def build_parser():
     s.add_argument("--scope", default="publish")
     s = p("import-authorization")
     s.add_argument("--manifest", required=True)
+    s = p("accept-editorial")
+    s.add_argument("--run", required=True)
+    s.add_argument("--digest", required=True)
+    s.add_argument("--session-id", required=True)
+    s.add_argument("--message-id", required=True)
+    s = p("approve-with-editorial")
+    s.add_argument("--run", required=True)
+    s.add_argument("--digest", required=True)
+    s.add_argument("--session-id", required=True)
+    s.add_argument("--message-id", required=True)
     s = p("validate")
     s.add_argument("--run", required=True)
     s = p("publish")
@@ -2270,6 +2590,7 @@ COMMANDS = {
     "set-pipeline": cmd_set_pipeline, "claim": cmd_claim, "stage-context": cmd_stage_context,
     "record-stage": cmd_record_stage, "revise": cmd_revise, "finalize": cmd_finalize, "finalize-coordinator": cmd_finalize_coordinator, "status": cmd_status,
     "freeze": cmd_freeze, "revoke": cmd_revoke, "approve": cmd_approve, "import-authorization": cmd_import_authorization,
+    "accept-editorial": cmd_accept_editorial, "approve-with-editorial": cmd_approve_with_editorial,
     "validate": cmd_validate, "publish": cmd_publish, "backup": cmd_backup, "verify-online": cmd_verify_online,
     "preview": cmd_preview, "render-check": cmd_render_check,
 }
