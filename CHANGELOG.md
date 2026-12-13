@@ -4,6 +4,12 @@ All notable changes to this repository will be documented in this file.
 
 The format is intentionally lightweight and practical for a personal-but-shareable skills repository.
 
+## 2026-12-13
+
+### Changed
+
+- `critical-thinking-truth-razor` v4.2 retains the four-quadrant presentation. Phase 1 now distinguishes linked and independent support, intermediate conclusions and per-inference assumptions. Notes and Slim use the same IDs and test analogy relevance and sufficiency. The builder still reads legacy quadrant and mindmap specs. The full ZIP and standalone Slim file are included.
+
 ## 2026-12-06
 
 ### Changed

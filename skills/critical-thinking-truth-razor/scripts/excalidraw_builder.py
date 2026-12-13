@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic Excalidraw builder and validator for critical-thinking-truth-razor (v4).
+"""Deterministic Excalidraw builder and validator for critical-thinking-truth-razor (v4.2).
 
 Standard library only. No network access, no third-party packages.
 
@@ -8,7 +8,7 @@ Usage:
     python3 excalidraw_builder.py build <spec.json> <out.excalidraw>
     python3 excalidraw_builder.py validate <file.excalidraw>
 
-`build` turns a JSON spec into a two-zone Excalidraw scene (argument mindmap on
+`build` turns a JSON spec into a two-zone Excalidraw scene (quadrants or mindmap on
 the left, System Dynamics Causal Loop Diagram on the right) and enforces:
   - clean mindmap curves from parent right-center to child left-center (no box grazing);
   - circular node-order optimization to minimize CLD chord crossings;
@@ -23,6 +23,7 @@ the left, System Dynamics Causal Loop Diagram on the right) and enforces:
 import itertools
 import json
 import math
+import re
 import sys
 import unicodedata
 import zlib
@@ -416,6 +417,93 @@ def wrap(text, font_size, max_width):
     return "\n".join(lines)
 
 
+def build_argument(scene, arg, ox, oy, compact=False):
+    """Lay out support towards C. Shared subtrees recur with the same IDs."""
+    fs, gap, wrap_at = (14, 48, 196) if compact else (16, 100, 300)
+    nodes = arg["nodes"]
+    incoming = {k: [] for k in nodes}
+    if "C" not in nodes:
+        raise SystemExit("argument needs C")
+    for k, node in nodes.items():
+        if not re.fullmatch(r"R[1-9]\d*|IC[1-9]\d*|C", k) or not all(
+                node.get(f, "").strip() for f in ("text", "source")):
+            raise SystemExit("invalid argument node or missing source: " + k)
+    seen = set()
+    for e in arg["edges"]:
+        key, src, dst = e["id"], e["from"], e["to"]
+        if (not re.fullmatch(r"E[1-9]\d*", key) or key in seen
+                or dst not in nodes or dst.startswith("R")
+                or not isinstance(src, list) or not src or len(set(src)) != len(src)
+                or any(s not in nodes or s == "C" for s in src)):
+            raise SystemExit("invalid support: " + key)
+        incoming[dst].append(e)
+        seen.add(key)
+
+    # Measure columns and stack siblings in non-overlapping vertical lanes.
+    used, widths = set(), {}
+    def layout(text, color, col, children):
+        text = wrap(text, fs, wrap_at)
+        w, h = text_size(text, fs)
+        w, h = w + 2 * fs + 4, h + 26
+        widths[col] = max(widths.get(col, 0), w)
+        span = sum(child["height"] + 26 for child in children) - 26
+        return dict(text=text, color=color, w=w, h=h, height=max(h, span),
+                    col=col, children=children, span=span)
+
+    def branch(k, ancestors=(), col=0, direct=""):
+        if k in ancestors or (not incoming[k] and not k.startswith("R")):
+            raise SystemExit("cycle or unsupported conclusion: " + k)
+        used.add(k)
+        children = []
+        for e in incoming[k]:
+            label = (e["id"] + " " + e.get("refs", "")).strip()
+            src = e["from"]
+            if len(src) == 1:
+                children.append(branch(src[0], ancestors + (k,), col + 1,
+                                       label + " · 单独支持"))
+            else:
+                parts = [branch(s, ancestors + (k,), col + 2) for s in src]
+                children.append(layout("＋ 联结\n" + label, "amber", col + 1, parts))
+        node = nodes[k]
+        text = k + " · " + node["source"] + "\n" + node["text"]
+        if direct:
+            text += "\n" + direct
+        color = "green" if k == "C" else "purple" if k.startswith("IC") else "blue"
+        return layout(text, color, col, children)
+
+    tree = branch("C")
+    if used != set(nodes):
+        raise SystemExit("disconnected argument nodes: " + str(sorted(set(nodes) - used)))
+    x = ox
+    centers = {}
+    for col in reversed(range(len(widths))):
+        centers[col] = x + widths[col] / 2
+        x += widths[col] + gap
+
+    def draw(item, cy):
+        w, h = item["w"], item["h"]
+        box = scene.add(make_box(scene.uid("arg"), item["text"],
+                                 centers[item["col"]] - w / 2, cy - h / 2,
+                                 w, h, item["color"], fs, "strong"))
+        children = item["children"]
+        top = cy - item["span"] / 2
+        for i, child in enumerate(children):
+            sy = top + child["height"] / 2
+            start = draw(child, sy)
+            top += child["height"] + 26
+            dy = h * ((i + 1) / (len(children) + 1) - 0.5)
+            path = [(rect_of(start)[2] + BIND_GAP, sy), (box["x"] - BIND_GAP, cy + dy)]
+            arrow = make_arrow(scene.uid("support"), path, PALETTE["gray"][0],
+                               "solid", start, box)
+            arrow["roughness"] = 0
+            scene.add(arrow)
+        return box
+
+    draw(tree, oy + tree["height"] / 2)
+    return x - gap, oy + tree["height"]
+
+
+
 def build_mindmap(scene, mm, ox, oy):
     root_fs, branch_fs, leaf_fs = 17, 16, 14
     branches = mm.get("branches") or []
@@ -748,30 +836,7 @@ def make_free_arrow(aid, p1, p2, color, style="solid", stroke_width=4):
     return el
 
 
-def build_quadrants(scene, q, ox, oy):
-    """Build spacious 2x2 Quadrant Presentation Left Zone (920x560 Frames, clockwise Q2->Q1->Q4->Q3)."""
-    fw, fh, gx, gy = 920, 560, 90, 90
-    x_l, x_r = ox, ox + fw + gx
-    y_t, y_b = oy, oy + fh + gy
-
-    f_names = q.get("frame_names") or [
-        "1 · 论证骨架 (Ch.1-3)",
-        "2 · 三轨判定 (Ch.4-6)",
-        "3 · 审计结论",
-        "4 · 读者反问",
-    ]
-    scene.add(make_frame("frame_p1", f_names[0], x_l, y_t, fw, fh))
-    scene.add(make_frame("frame_p2", f_names[1], x_r, y_t, fw, fh))
-    scene.add(make_frame("frame_p3", f_names[2], x_r, y_b, fw, fh))
-    scene.add(make_frame("frame_p4", f_names[3], x_l, y_b, fw, fh))
-
-    scene.add(make_free_arrow("flow_1_2", (x_l + fw + 14, y_t + fh / 2), (x_r - 14, y_t + fh / 2), "blue", "solid", 4))
-    scene.add(make_free_arrow("flow_2_3", (x_r + fw / 2, y_t + fh + 14), (x_r + fw / 2, y_b - 14), "amber", "solid", 4))
-    scene.add(make_free_arrow("flow_3_4", (x_r - 14, y_b + fh / 2), (x_l + fw + 14, y_b + fh / 2), "green", "solid", 4))
-    scene.add(make_free_arrow("flow_4_1", (x_l + fw / 2, y_b - 14), (x_l + fw / 2, y_t + fh + 14), "purple", "dashed", 3))
-    scene.add(make_free_text("flow_4_1_lbl", "人机迭代校准", x_l + fw / 2 + 14, y_t + fh + 34, 14, palette_for("purple")[0]))
-
-    p1 = q["p1"]
+def build_legacy_p1(scene, p1, x_l, y_t):
     h1 = make_free_text("p1_hdr", "显性理由 (Ch.1-2) ⇢ 隐性 CoT 假设 (Ch.3 虚线桥梁) ⇢ 核心结论", x_l + 28, y_t + 18, 14, palette_for("blue")[0])
     h1["frameId"] = "frame_p1"
     scene.add(h1)
@@ -796,6 +861,51 @@ def build_quadrants(scene, q, ox, oy):
         a2 = make_arrow("arr_p1_ac_%d" % (idx + 1), [(ar[2], ay), ((ar[2] + c_rect[0]) / 2.0, ay * 0.4 + cy_t * 0.6), (c_rect[0], cy_t)], palette_for("purple")[0], "dashed", ab, c_box)
         a2["frameId"] = "frame_p1"
         scene.add(a2)
+
+
+def build_quadrants(scene, q, ox, oy):
+    """Build spacious 2x2 Quadrant Presentation Left Zone (920x560 minimum, clockwise Q2->Q1->Q4->Q3)."""
+    fw, fh, gx, gy = 920, 560, 90, 90
+    p1 = q["p1"]
+    graph = None
+    pw, ph = fw, fh
+    if "argument" in p1:
+        graph = Scene()
+        width, height = build_argument(graph, p1["argument"], 0, 0, compact=True)
+        pw, ph = max(fw, width + 48), max(fh, height + 72)
+    x_l, x_r = ox, ox + pw + gx
+    y_t, y_b = oy, oy + ph + gy
+
+    f_names = q.get("frame_names") or [
+        "1 · 论证骨架 (Ch.1-3)",
+        "2 · 三轨判定 (Ch.4-6)",
+        "3 · 审计结论",
+        "4 · 读者反问",
+    ]
+    scene.add(make_frame("frame_p1", f_names[0], x_l, y_t, pw, ph))
+    scene.add(make_frame("frame_p2", f_names[1], x_r, y_t, fw, fh))
+    scene.add(make_frame("frame_p3", f_names[2], x_r, y_b, fw, fh))
+    scene.add(make_frame("frame_p4", f_names[3], x_l, y_b, fw, fh))
+
+    scene.add(make_free_arrow("flow_1_2", (x_l + pw + 14, y_t + fh / 2), (x_r - 14, y_t + fh / 2), "blue", "solid", 4))
+    scene.add(make_free_arrow("flow_2_3", (x_r + fw / 2, y_t + fh + 14), (x_r + fw / 2, y_b - 14), "amber", "solid", 4))
+    scene.add(make_free_arrow("flow_3_4", (x_r - 14, y_b + fh / 2), (x_l + fw + 14, y_b + fh / 2), "green", "solid", 4))
+    scene.add(make_free_arrow("flow_4_1", (x_l + fw / 2, y_b - 14), (x_l + fw / 2, y_t + ph + 14), "purple", "dashed", 3))
+    scene.add(make_free_text("flow_4_1_lbl", "人机迭代校准", x_l + fw / 2 + 14, y_t + ph + 34, 14, palette_for("purple")[0]))
+
+    if graph is not None:
+        header = make_free_text("p1_hdr", "论证支持 →   蓝 R 理由   紫 IC 中间结论   绿 C 主结论   ＋ 联结   单线独立   E 推理 / A 假设 / G 类比见 Notes",
+                                x_l + 24, y_t + 18, 14, palette_for("blue")[0])
+        header["frameId"] = "frame_p1"
+        scene.add(header)
+        for el in graph.elements:
+            el["x"] += x_l + (pw - width) / 2
+            el["y"] += y_t + 48 + (ph - 48 - height) / 2
+            el["frameId"] = "frame_p1"
+            scene.add(el)
+    else:
+        # Retain the v4 presentation for already saved specs.
+        build_legacy_p1(scene, p1, x_l, y_t)
 
     p2 = q["p2"]
     g_in = scene.add(make_shape("p2_gate_in", "diamond", p2.get("gate_in", "三轨审计门\n论据能否通关？"), x_r + 350, y_t + 18, 220, 102, "amber", 14, "center", "solid", "strong", "frame_p2"))
@@ -999,7 +1109,18 @@ def build_scene(spec):
         header_els.append(div)
         scene.elements = header_els + scene.elements
     else:
-        left = build_mindmap(scene, spec["mindmap"], pad + 20, pad + header_h + 10)
+        ox, oy = pad + 20, pad + header_h + 20
+        if "argument" in spec:
+            ax, ay = build_argument(scene, spec["argument"], ox, oy)
+            start = len(scene.elements)
+            mm = build_mindmap(scene, spec["mindmap"], ox, ay + 64)
+            # The index is navigational. Only support and CLD links have arrowheads.
+            for el in scene.elements[start:]:
+                if el["type"] == "arrow":
+                    el["endArrowhead"] = None
+            left = (ox, oy, max(ax, mm[2]), mm[3] + 28)
+        else:
+            left = build_mindmap(scene, spec["mindmap"], ox, oy)
         right = build_cld(scene, spec["cld"], left[2] + pad + 60, pad + header_h + 10)
         left_zone = (pad, pad, left[2] + pad)
         right_zone = (right[0] - 40, pad, right[2] + pad)
@@ -1169,17 +1290,21 @@ TEMPLATE = {
             "4 · 读者反问"
         ],
         "p1": {
-            "reasons": [
-                "理由① 显性论据 A\n来自原文核心事实 (P1)",
-                "理由② 显性论据 B\n来自数据或案例支撑 (P2)",
-                "理由③ 显性论据 C\n来自对比或趋势推演 (P3)"
-            ],
-            "assumptions": [
-                "隐性 CoT 假设①\n前提 A ≠ 自动推出结论",
-                "隐性 CoT 假设②\n样本工况 ≠ 全局普适",
-                "隐性 CoT 假设③\n短期波动 ≠ 长期定局"
-            ],
-            "conclusion": "【核心结论中心】\n一句话概括作者\n试图证明的核心主张"
+            "argument": {
+                "nodes": {
+                    "R1": {"text": "全班均已报名", "source": "P1"},
+                    "R2": {"text": "小林在该班", "source": "P2"},
+                    "IC1": {"text": "小林已报名", "source": "P3"},
+                    "R3": {"text": "报名者可入场", "source": "P4"},
+                    "R4": {"text": "小林另持有效通行证", "source": "P5"},
+                    "C": {"text": "小林可入场", "source": "P6"},
+                },
+                "edges": [
+                    {"id": "E1", "from": ["R1", "R2"], "to": "IC1", "refs": "A1"},
+                    {"id": "E2", "from": ["IC1", "R3"], "to": "C", "refs": "A2"},
+                    {"id": "E3", "from": ["R4"], "to": "C", "refs": "A3"},
+                ],
+            }
         },
         "p2": {
             "gate_in": "三轨审计门\n论据能否通关？",

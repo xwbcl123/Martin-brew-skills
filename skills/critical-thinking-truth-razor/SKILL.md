@@ -1,6 +1,6 @@
 ---
 name: critical-thinking-truth-razor
-description: Perform structured critical thinking analysis on articles, URLs, arguments, or questions using the 7-chapter Panoramic Mapping workflow. Produces a paired deliverable in Chinese: a detailed Markdown analysis note (.md) with per-quadrant expanded Mermaid sub-diagrams, and a downloadable Excalidraw (.excalidraw) spacious 2x2 Four-Quadrant Presentation Canvas + System Dynamics Causal Loop Diagram (CLD). Use whenever the user shares an article URL, text, or claim and asks to dissect it, find hidden assumptions, check logical fallacies, evaluate argument strength and evidence credibility, or generate a presentation-ready Excalidraw Truth-Razor diagram and CLD.
+description: Analyze articles, URLs, arguments and claims in Chinese. Map reasons, intermediate conclusions, linked and independent support, assumptions and analogies. Check fallacies, reasoning strength and evidence credibility. Deliver Markdown notes with five Mermaid diagrams and a four-quadrant Excalidraw presentation with a causal loop diagram (CLD).
 ---
 
 # critical-thinking-truth-razor
@@ -12,6 +12,8 @@ Bundled resources:
 - `references/framework.md`: operational criteria for Ch.1 to Ch.7, 5-dimension evidence scoring rubric, 4-quadrant diagram grammar, and CLD modeling rules.
 - `scripts/excalidraw_builder.py`: builds and validates the spacious 2x2 Quadrant Presentation + CLD diagram (and supports legacy mindmap specs; Python standard library only, no network).
 - `references/excalidraw-cli.md`: optional local render verification via the Obsidian Excalidraw plugin.
+
+The separate `SKILL_slim_v4.2.md` in the source distribution is a standalone sidebar alternative. The full ZIP contains the main instructions, both references and the builder.
 
 ## When to Use
 
@@ -31,7 +33,7 @@ Bundled resources:
 
 Apply the operational criteria in `references/framework.md` systematically:
 
-1. **Phase 1: Structure Stripping & Hidden CoT (Ch.1-3)**: Strip away rhetoric and filler. Distinguish Explaining from Arguing. Extract the core conclusion, 3 key explicit reasons, and the 3 unstated hidden assumptions (implicit CoT bridge) connecting reasons to conclusion.
+1. **Phase 1 · Argument structure (Ch.1–3)** — Distinguish explanation from argument. Follow the Q2 rubric in `references/framework.md` for R, IC, C, joint and independent support, per-inference assumptions and analogy tests.
 2. **Phase 2: Three-Track Verification (Ch.4-6)**:
    - **Track 1 Red-Team Fallacy Scan (Ch.4)**: identify specific logical fallacies and cite exact source locations.
    - **Track 2 Blue-Team Strength Test (Ch.5)**: classify reasoning type (Deductive vs. Inductive/Analogical) and rate strength (Strong / Moderate / Moderate-Weak / Weak).
@@ -46,7 +48,7 @@ Apply the operational criteria in `references/framework.md` systematically:
 
 Because the Excalidraw canvas prioritizes panoramic clarity, the paired Markdown note MUST carry full analytical depth and expand **every quadrant and the CLD** with its own Mermaid sub-diagram:
 
-- **Q2 (Phase 1) `## 🎯 象限二：论证骨架与隐性 CoT 剖析 (Ch.1-3)`**: include a `mermaid` `flowchart LR` showing `Reasons -.-> Hidden Assumptions -.-> Core Conclusion`, plus full textual analysis.
+- **Q2 (Phase 1) `## 🎯 象限二：论证骨架、假设与类比 (Ch.1–3)`** — Include the cited node and support tables, E/A checks and G analysis in the reference. Draw a Mermaid `flowchart LR` with the same IDs. Use one ＋ junction per linked group and separate direct arrows for independent reasons. Include IC only if supported and reused. Keep assumptions as edge references.
 - **Q1 (Phase 2) `## ⚖️ 象限一：三轨判定流程 (Ch.4-6)`**: include a `mermaid` `flowchart TD` showing `Diamond Gate -> 3 Parallel Tracks -> AND/OR Convergence Gate`, plus the fallacy breakdown table and full 5-dimension evidence audit table.
 - **Q4 (Phase 3) `## ✅ 象限四：审计结论`**: include a `mermaid` `flowchart LR` mapping `Mainstream Claims --[Audit Basis]--> Independent Verdicts`, plus nuanced verdict commentary.
 - **Q3 (Phase 4) `## 💡 象限三：读者反问 (Ch.7 人机互练)`**: include a `mermaid` `mindmap` radiating 4 sharp counter-questions from the central Human-AI calibration hub.
@@ -56,9 +58,9 @@ Because the Excalidraw canvas prioritizes panoramic clarity, the paired Markdown
 
 Build the diagram with `scripts/excalidraw_builder.py`. Never hand-place coordinates when Python execution is available.
 
-1. **Write the spec JSON.** Run `python3 scripts/excalidraw_builder.py template` for the exact v4 schema (default `"quadrants"` mode):
-   - **Left Zone (Spacious 2x2 Quadrant Presentation, 920x560px per Frame, 90px gaps, clockwise `Q2 -> Q1 -> Q4 -> Q3`)**:
-     - `1 · 论证骨架 (Ch.1-3)` (Q2 Top-Left): 3 solid reason boxes -> 3 dashed hidden-CoT assumption boxes -> core conclusion box connected by dashed CoT arrows.
+1. **Write the spec JSON.** Run `python3 scripts/excalidraw_builder.py template` for the v4.2 schema (default `"quadrants"` mode):
+   - **Left Zone (Spacious 2x2 Quadrant Presentation, 920x560px minimum per Frame, 90px gaps, clockwise `Q2 -> Q1 -> Q4 -> Q3`)**:
+     - `1 · 论证骨架 (Ch.1-3)` (Q2 Top-Left) — Use `quadrants.p1.argument.nodes` keyed by R1…, IC1… and C with `text` and short `source` (e.g. P4 or 重建 P2–4). In `edges`, each E has a unique `id`, `from` array, one `to`, and optional short `refs` such as “A2 · G1”. Multiple inputs in one E meet at a yellow ＋. For a single input the source displays the outgoing E. Prefer a sparse graph. The first frame grows if needed. Use the same graph under top-level `argument` for a `mindmap` spec. Old specs without this graph retain their layout. For purely descriptive material, use a mindmap without an argument graph and note the absence of an argument.
      - `2 · 三轨判定 (Ch.4-6)` (Q1 Top-Right): top diamond gate -> 3 spacious parallel track columns (Ch.4 Red, Ch.5 Amber, Ch.6 Green) -> bottom AND/OR convergence gate.
      - `3 · 审计结论` (Q4 Bottom-Right): 3 horizontal claim-to-verdict lanes with labeled arrows.
      - `4 · 读者反问` (Q3 Bottom-Left): central purple ellipse hub radiating to 4 corner question boxes.
@@ -71,7 +73,7 @@ python3 scripts/excalidraw_builder.py build spec.json analysis.excalidraw
 python3 scripts/excalidraw_builder.py validate analysis.excalidraw
 ```
 
-`build` enforces CLD semantic validation, Frame containment, zero overlaps, and native Excalidraw `points[0] == [0, 0]` coordinates. Fix any reported errors before delivering.
+`build` enforces CLD semantic validation, Frame containment, zero overlaps, and native Excalidraw `points[0] == [0, 0]` coordinates. Fix any reported errors before delivering. Trace each E/A/G back to the corresponding Notes entry and source. Inspect a local render for legibility when available. Disclose any missing visual verification.
 3. **Deliver `analysis.excalidraw`** and include the 4-frame `excalidraw-anchors` YAML snippet so Obsidian Presentation can play `1 -> 2 -> 3 -> 4` immediately.
 
 **When code execution is unavailable**: write the Excalidraw v2 JSON by hand following the same 2x2 Quadrant + CLD layout (920x560 Frames, `frameId` set on all child elements, independent inter-frame arrows, `points[0] == [0, 0]`, omit `baseline`/`elbowed`/`index`), and verify loop closure, R/B parity, and zero overlaps by hand.
