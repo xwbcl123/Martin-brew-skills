@@ -28,6 +28,7 @@ DEFAULT_DENY = [
     r"/Users/[^\s<\"']+", r"[A-Za-z]:\\\\Users\\\\", r"~/[A-Za-z]",
     r"\bcommit\b", r"\bgit\b",
     r"Walnut Exporter",
+    r"不纳入本报告", r"口误已校准", r"仅供输入", r"按你要求(?:删除|调整)", r"章节过渡",
 ]
 ZH_STYLE = [r"[「」]", r"——", r"—", r"–"]
 TEXT_TAGS = re.compile(r"<a:t>([^<]*)</a:t>|<c:v>([^<]*)</c:v>|<t>([^<]*)</t>")

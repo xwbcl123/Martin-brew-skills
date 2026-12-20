@@ -33,6 +33,15 @@ python3 scripts/verify_run_folder.py --run-folder <run>
 
 `decide_route.py` emits only one route; impossible image+editable-data requests fail. `verify_run_folder.py` checks a current manifest exists. It is an inventory check, not deck acceptance. Use `--legacy --formal-pptx true` only for the old multi-file schema.
 
+## Deck & Outline Quality Evaluator
+
+```bash
+python3 <skill>/scripts/eval_deck_quality.py --pptx <deck.pptx> --audience-role <general|advisor|decision> --out <qa/deck-eval.json>
+python3 <skill>/scripts/eval_deck_quality.py --outline <outline.md | 10_spec.md | brief> --audience-role <role> --out <qa/outline-eval.json>
+```
+
+Deck mode runs 14 checks with stable ids (`toc`, `toc_page_ranges`, `breadcrumbs`, `breadcrumb_subsegment`, `chapter_threshold`, `closing`, `visual_first`, `authority_and_leak`, `numbering`, `banned_wording`, `cjk_linebreak`, `cjk_lang`, `generated_alpha`, `notes_sources`). Chapter dividers are recognised by section layout or `divider_*` shapes, never on slides carrying `breadcrumb*` / `chapter_tag`; trailing appendix slides are skipped when locating the closing page. Overreach wording fails for `advisor` / `decision` and is a warning for `general`. Output is a `skill-creator`-compatible `grading.json` with `expectations` and non-failing `warnings`. Historical behaviour is pinned by `evals/regression-matrix.json`.
+
 ## Historical helpers
 
 `build_option5_deck.py`, `build_motherboard_from_outline.py`, `build_imagegen_motherboard_prompts.py`, `build_qc_report.py`, `text_fidelity_gate.py`, `deck_utils.py`, `render_pptx.py`, `make_contact_sheet.py` and `extract_pptx_text_metrics.py` support historical runs. They may assume older fonts, filenames, Python backends or runtimes. They do not supersede the current host contract. Do not call the historical `render_pptx.py` in Codex if it resolves the user's desktop LibreOffice. `bg_gate.py` is dimensions-only; clean dimensions leave the semantic review pending.

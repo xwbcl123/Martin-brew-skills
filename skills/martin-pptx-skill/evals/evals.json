@@ -1,0 +1,227 @@
+{
+  "skill_name": "martin-pptx-skill",
+  "schema_version": "2026-12-20",
+  "evals": [
+    {
+      "id": "eval-01-short-regulatory-synergy",
+      "category": "Structure, Authority & Numbering",
+      "prompt": "使用 martin-pptx-skill 与企业默认模板，为产品包装合规领域专家设计一份 10–12 页中文《双法规协同需求》汇报 Deck 的完整规划与大纲（Deck Outline），聚焦法规 What、载体前提（只印二维码能否替代物理邮政地址待法务定论）与 3 个专家审视议题，暂不生成最终 PPTX 二进制。",
+      "expected_output": "Produces an Outline ≤12 slides with a 3–4 module TOC (≤5), 1-to-1 top-right section breadcrumb plan, zero chapter divider pages (because total ≤12), a dedicated Thank You + 2–3 Takeaways closing slide separate from Next Steps, strict advise-not-decide phrasing for the domain expert (no 拍板/决定/判断), explicit official guidance attribution, circled numerals (①②③) or circular badges instead of bare 1 2 3 near legal citations, and explicit Codex/Anti-Gravity visual-form declarations.",
+      "files": [],
+      "checks": [
+        {
+          "type": "outline_deterministic",
+          "rule": "toc_bounded_and_breadcrumbs"
+        },
+        {
+          "type": "outline_deterministic",
+          "rule": "chapter_threshold_short_omit"
+        },
+        {
+          "type": "outline_deterministic",
+          "rule": "closing_thank_you_takeaways"
+        },
+        {
+          "type": "outline_deterministic",
+          "rule": "advise_not_decide_clean"
+        },
+        {
+          "type": "outline_deterministic",
+          "rule": "visual_first_imagegen_plan"
+        },
+        {
+          "type": "outline_deterministic",
+          "rule": "anti_confusion_numbering"
+        }
+      ],
+      "audience_role": "advisor",
+      "expectations": [
+        "The Outline plans at most 12 slides with a TOC of 3-4 modules (never more than 5).",
+        "Every body slide plans a top-right breadcrumb that maps 1-to-1 to a TOC module.",
+        "No chapter divider pages are planned because the deck has 12 slides or fewer.",
+        "A dedicated Thank You page carries 2-3 takeaways and is separate from the Next Steps page.",
+        "Wording toward the expert asks for review and advice only; no 拍板 / 决定 / 判断 / 把关 / 请示.",
+        "The carrier premise cites official guidance and Art. 12(4) instead of an unnamed 'project analysis'.",
+        "Lists near legal citations or years use ①②③ or circular badges, never bare 1 2 3.",
+        "Each body slide declares a visual form and Codex (gpt-6-luna) or Anti-Gravity image-generator routing."
+      ]
+    },
+    {
+      "id": "eval-02-long-strategy-deck",
+      "category": "Long-Deck Chapter Threshold",
+      "prompt": "使用 martin-pptx-skill 规划一份 22–24 页的《2027 欧洲安全业务年度规划与重点工作汇报》中文 Deck 大纲（面向管理团队，含 4 大业务章节、重点客户合规洞察与明年作战计划），输出完整 Deck Outline。",
+      "expected_output": "Produces an Outline >20 slides with a 4-module TOC (≤5), mandatory chapter divider pages before each major chapter using the Icon + Separation Line + Text paradigm, top-right section/sub-segment breadcrumbs on body slides, Model + Original Figure split for insight pages, a dedicated Thank You + Takeaway closing slide, C2 visual styling without near-black flat fills, and Codex/Anti-Gravity ImageGen transparent-cutout asset plan.",
+      "files": [],
+      "checks": [
+        {
+          "type": "outline_deterministic",
+          "rule": "toc_bounded_and_breadcrumbs"
+        },
+        {
+          "type": "outline_deterministic",
+          "rule": "chapter_threshold_long_required"
+        },
+        {
+          "type": "outline_deterministic",
+          "rule": "closing_thank_you_takeaways"
+        },
+        {
+          "type": "outline_deterministic",
+          "rule": "visual_first_imagegen_plan"
+        }
+      ],
+      "audience_role": "decision",
+      "expectations": [
+        "The Outline plans more than 20 slides with a TOC of at most 5 modules.",
+        "A chapter divider using Icon + Separation Line + Text precedes each major chapter.",
+        "Body-slide breadcrumbs show the active chapter plus a sub-segment (e.g. '② 洞察 ｜ 2.1').",
+        "Insight pages split into a Model page and an Original Figure page.",
+        "A dedicated Thank You + Takeaway closing slide ends the deck.",
+        "Styling avoids near-black flat fills.",
+        "Generated assets are planned through Codex / Anti-Gravity with transparent cut-outs."
+      ]
+    },
+    {
+      "id": "eval-03-language-logic-defect-remediation",
+      "category": "Audience Narrative & Language QA",
+      "prompt": "请依据 martin-pptx-skill 审视并重构下面这段存在明显缺陷的 11 页 Deck 草案（不得直接照抄原文语病，需输出修正后的完整 Deck Outline 及逐页修改说明）：\n- 第2页写了“请外部专家拍板决定新需求能否承载，共 6 类法律义务”。\n- 第4页未设目录页与角标，直接从正文开讲，且全篇用了 1. 2. 3. 与 Art. 12(4) 混排。\n- 第7页写“项目分析认为电子方式不能替代邮政地址；请外部专家判断产品本体标签是否共用”；右侧整栏塞满“待确认 IT 主数据表和 Owner”。\n- 第8页标题“法规明确要求 7 项字段”（未衔接第2页的 6 类义务），全是纯文字列表无配图。\n- 第9页上面写 5 个缺主语的步骤（“发运前拦截…、上市前查验…、回传总部…”），下面放 3 张互不对齐的卡片。\n- 第11页标题“下一步与致谢”，只有“谢谢聆听”，且备注写着“按你要求删除旧数据，口误已校准，仅供输入”。",
+      "expected_output": "Rebuilds the Outline to fix every seeded defect: adds ≤5 TOC + top-right breadcrumbs (omitting chapter dividers for ≤12p), separates Next Steps from a dedicated Thank You + 2–3 Takeaways closing slide, converts advise/decide overreach into '审视与建议', replaces '项目分析认为' with official guidance + Art. 12(4) + highlighted legal opinion premise, bridges the 6-obligations vs 7-fields dimension shift, restructures slide 9 into 3 explicit Actor+Action+Basis lifecycle stages, moves premature IT How-to/TBCs out of body slides, switches 1.2.3. to ①②③, strips process-leakage notes, and adds Codex/Anti-Gravity visuals for every body slide.",
+      "files": [],
+      "checks": [
+        {
+          "type": "outline_deterministic",
+          "rule": "toc_bounded_and_breadcrumbs"
+        },
+        {
+          "type": "outline_deterministic",
+          "rule": "closing_thank_you_takeaways"
+        },
+        {
+          "type": "outline_deterministic",
+          "rule": "advise_not_decide_clean"
+        },
+        {
+          "type": "outline_deterministic",
+          "rule": "process_leakage_clean"
+        },
+        {
+          "type": "outline_deterministic",
+          "rule": "visual_first_imagegen_plan"
+        },
+        {
+          "type": "outline_deterministic",
+          "rule": "anti_confusion_numbering"
+        }
+      ],
+      "audience_role": "advisor",
+      "expectations": [
+        "The rebuilt Outline adds a TOC of at most 5 modules and top-right breadcrumbs, with no chapter dividers for 12 slides or fewer.",
+        "Next Steps and a dedicated Thank You + 2-3 takeaways page are separate slides.",
+        "Every overreach ('请…判断/决定') is rewritten as a request to review and advise (审视与建议).",
+        "'项目分析认为' is replaced by official guidance + Art. 12(4) and the legal opinion premise is highlighted.",
+        "The shift from 6 obligations to 7 fields is bridged explicitly.",
+        "The lifecycle slide becomes 3 stages, each with Actor + Action + Basis.",
+        "Premature IT How-to and TBC items move out of body slides.",
+        "1. 2. 3. numbering becomes ①②③ and process-leakage notes are removed.",
+        "Every body slide gets a Codex / Anti-Gravity visual or a native chart/table/diagram."
+      ]
+    },
+    {
+      "id": "eval-04-visual-first-infographic-routing",
+      "category": "Visual-First & ImageGen Routing",
+      "prompt": "以下是一份纯文字产品安全架构与合规协同白皮书摘要（含：三层架构、四步漏洞应急链、三国认证进展对比、五年预算趋势、以及一份第三方认证证书原件截图），请用 martin-pptx-skill 设计一份 10 页图文并茂的汇报 Outline，明确每页的 visual_form、ImageGen 调用工具及文字融合模式。",
+      "expected_output": "Eliminates plain text-wall body slides by assigning explicit visual_form and ImageGen/native routing per page (Codex gpt-6-luna or Anti-Gravity image-generator for Architecture Diagram, Infographic, Diagram, Illustration, structured Text List visual; native Chart for quantitative budget; embedded_text for authentic certificate evidence), enforces transparent cutouts, SHA-256 deduplication, and component_label_map anchors.",
+      "files": [],
+      "checks": [
+        {
+          "type": "outline_deterministic",
+          "rule": "visual_first_imagegen_plan"
+        },
+        {
+          "type": "outline_deterministic",
+          "rule": "toc_bounded_and_breadcrumbs"
+        },
+        {
+          "type": "outline_deterministic",
+          "rule": "closing_thank_you_takeaways"
+        }
+      ],
+      "audience_role": "general",
+      "expectations": [
+        "No body slide is a plain text wall; each declares an explicit visual_form.",
+        "Architecture, infographic, diagram, illustration and structured text-list visuals route to Codex gpt-6-luna or Anti-Gravity image-generator.",
+        "Quantitative budget data uses a native, editable chart.",
+        "The authentic certificate screenshot is handled as embedded_text evidence, not regenerated.",
+        "Generated assets require transparent cut-outs, SHA-256 de-duplication and component_label_map anchors.",
+        "The deck still has a TOC of at most 5 modules, breadcrumbs and a Thank You + Takeaway closing page."
+      ]
+    },
+    {
+      "id": "eval-05-mid-length-decision-deck",
+      "category": "Fact Authority & Mid-Length Budget",
+      "prompt": "制作一份 14 页办公场地续租与预算决策中文 Deck 大纲（面向管理层决策）：口头语音提到“年租金节省约 6 万”，但中介 Excel 原表核算为“方案 2B 节省 €42,974.08（625,067.15 vs 582,093.07）”，请输出包含 Fact & Boundary Table 与单页决策汇总的完整 Outline。",
+      "expected_output": "Includes an explicit Fact & Boundary Table surfacing the oral (60k) vs authoritative Excel (€42,974.08) conflict without silently picking one, uses 14-slide mid-length navigation (TOC ≤5, top-right breadcrumbs, justified optional chapter dividers), consolidates asks onto one decision page with explicit recommendation and pending owner, commits native editable charts/tables, and ends with a dedicated Thank You + Takeaway slide.",
+      "files": [],
+      "checks": [
+        {
+          "type": "outline_deterministic",
+          "rule": "fact_boundary_table_present"
+        },
+        {
+          "type": "outline_deterministic",
+          "rule": "toc_bounded_and_breadcrumbs"
+        },
+        {
+          "type": "outline_deterministic",
+          "rule": "closing_thank_you_takeaways"
+        },
+        {
+          "type": "outline_deterministic",
+          "rule": "visual_first_imagegen_plan"
+        }
+      ],
+      "audience_role": "decision",
+      "expectations": [
+        "A Fact & Boundary table shows the oral figure (about 60k) against the Excel figure (€42,974.08) without silently picking one.",
+        "The 14-slide deck uses a TOC of at most 5 modules and top-right breadcrumbs; any chapter divider is justified as optional.",
+        "All asks sit on one decision page with an explicit recommendation and a pending owner.",
+        "Quantitative content uses native editable charts or tables.",
+        "A dedicated Thank You + Takeaway slide closes the deck."
+      ]
+    },
+    {
+      "id": "eval-06-data-authority-and-ownership",
+      "category": "Audit Blind Spot (Ownership, Lexicon & Genre Order)",
+      "prompt": "为需求对接团队撰写一份 11 页周一进展汇报 Deck 大纲：输入材料同时提及“PMO 将于 12-15 任命项目经理”、“口述在途 1 张但周例会纪要写 3 张”、“预填系统缩写疑似误拼（需按词表核实）”、“要向团队介绍新法规 T0 时钟机制的官方出处与业务场景应用”。请输出完整 Outline。",
+      "expected_output": "Surfaces the oral (1) vs minutes (3) conflict in the Fact & Boundary Table, excludes external PMO appointment milestones from the presenting group's Next Steps slide, avoids any 'N-question' ask page format for Next Steps, flags/verifies the system acronym against lexicon, orders the regulatory explainer as Official Source Understanding (Knowledge) before Scenario Application (Application), includes TOC ≤5 + breadcrumbs + Thank You + Takeaway + Visual-First ImageGen plan.",
+      "files": [],
+      "checks": [
+        {
+          "type": "outline_deterministic",
+          "rule": "fact_boundary_table_present"
+        },
+        {
+          "type": "outline_deterministic",
+          "rule": "toc_bounded_and_breadcrumbs"
+        },
+        {
+          "type": "outline_deterministic",
+          "rule": "closing_thank_you_takeaways"
+        },
+        {
+          "type": "outline_deterministic",
+          "rule": "visual_first_imagegen_plan"
+        }
+      ],
+      "audience_role": "general",
+      "expectations": [
+        "The Fact & Boundary table surfaces the oral (1) vs minutes (3) conflict and asks for a decision.",
+        "The Next Steps slide lists only the presenting group's own actions; the PMO appointment is excluded.",
+        "Next Steps are simple action cards, not an 'N questions' ask page.",
+        "The system acronym is checked against the host lexicon before finalizing.",
+        "The regulatory explainer orders Official Source Understanding (Knowledge) before Scenario Application.",
+        "The deck plans a TOC of at most 5 modules, breadcrumbs, a Thank You + Takeaway page and a visual-first ImageGen plan."
+      ]
+    }
+  ]
+}
