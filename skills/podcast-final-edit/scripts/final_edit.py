@@ -61,6 +61,9 @@ def render(edl,output,report):
     return subprocess.run([sys.executable,str(ROOT/'podcast-production-workflow/scripts/render_sample_edl.py'),'--edl',str(edl),'--output',str(output),'--report',str(report)],check=True)
 
 def main():
+    if sys.argv[1:2] == ['rawcut']:
+        from rawcut import main as rawcut_main
+        return rawcut_main(sys.argv[2:])
     ap=argparse.ArgumentParser(description=__doc__); sub=ap.add_subparsers(dest='command',required=True)
     c=sub.add_parser('candidates'); c.add_argument('--transcript',type=P,required=True); c.add_argument('--silences',type=P); c.add_argument('--audio',type=P,help='Observe silence from this same-timeline audio'); c.add_argument('--output',type=P,required=True)
     wc=sub.add_parser('word-candidates');wc.add_argument('--words',type=P,required=True);wc.add_argument('--output',type=P,required=True)

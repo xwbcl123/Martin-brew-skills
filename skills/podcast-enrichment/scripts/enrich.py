@@ -560,6 +560,8 @@ def main():
     parser.add_argument('--content', type=Path, required=True)
     parser.add_argument('--package-root', type=Path, required=True)
     parser.add_argument('--output', type=Path)
+    parser.add_argument('--master-report', type=Path)
+    parser.add_argument('--qa-receipt', type=Path)
     parser.add_argument('--show-id', help='Fill brand from the personal config for this show (new unsealed candidates only)')
     args = parser.parse_args()
     try:
@@ -567,6 +569,12 @@ def main():
         root = args.package_root.resolve(strict=True)
         if not root.is_dir(): fail('package root must be a directory')
         data = json.loads(args.content.read_text(encoding='utf-8'))
+        audio=inside(root,data['audio_path'])
+        report=args.master_report or audio.with_name('report.json')
+        if args.master_report or args.qa_receipt or (report.is_file() and json.loads(report.read_text()).get('qa_status')=='review_required'):
+            sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'podcast-production-workflow/scripts'))
+            import rawcut_qc
+            rawcut_qc.check(report,audio,args.qa_receipt)
         if args.command == 'build':
             if args.output is None: fail('--output required for build')
             validate(data, root)

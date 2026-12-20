@@ -63,6 +63,40 @@ def plan(request):
             if not P(path).is_dir(): raise ValueError('package directory missing')
         elif not P(path).is_file(): raise ValueError('input file missing: '+key)
     if not root.is_dir(): raise ValueError('package_root directory missing')
+    rawcut='rawcut' in inputs
+    downstream=any(s in stages for s in ('enrichment','preview','package','publish'))
+    if rawcut:
+        if request['source_kind']!='raw_recording' or 'final_edit' not in stages or 'edl' in inputs:
+            raise ValueError('rawcut requires raw_recording from final_edit without legacy edl')
+        if downstream or 'series_profile' not in inputs:
+            raise ValueError('rawcut requires series_profile; stop at delivery/transcription for final audio QA')
+        if 'audio' in inputs:
+            cfg=json.loads(P(inputs['rawcut']).read_text())
+            if (P(inputs['rawcut']).parent/cfg['raw']).resolve()!=P(inputs['audio']).resolve():
+                raise ValueError('intake differs from rawcut source')
+    review=('master_report' in inputs or 'qa_receipt' in inputs or
+            (request['source_kind']=='raw_recording' and downstream))
+    # Legacy single-source masters predate the flag inventory. Require the actual
+    # matching technical report, never a switch that downgrades a rawcut mix.
+    if review and 'legacy_master_report' in inputs:
+        legacy=P(inputs['legacy_master_report'])
+        report=json.loads(legacy.read_text())
+        if (rawcut or 'master_report' in inputs or 'qa_receipt' in inputs or
+                'audio' not in inputs or 'mastering' in stages or 'delivery' in stages or
+                report.get('qc_status')!='pass' or report.get('qa_status') or
+                report['identity']['mix'] is not None or not report['identity']['audio_sha256'] or
+                sha(legacy)!=legacy.with_name('report.sha256').read_text().strip() or
+                sha(inputs['audio'])!=report['delivery_sha256']):
+            raise ValueError('legacy fallback requires the original single-source delivery report')
+        review=False
+    if review:
+        if not all(k in inputs for k in ('master_report','qa_receipt','audio')):
+            raise ValueError('rawcut QA requires master_report, qa_receipt and audio')
+        if 'mastering' in stages or 'delivery' in stages:
+            raise ValueError('freeze delivery before QA and resume downstream')
+        sys.path.insert(0,str(SKILLS/'podcast-production-workflow/scripts'))
+        import rawcut_qc
+        rawcut_qc.check(inputs['master_report'],inputs['audio'],inputs['qa_receipt'])
     options=request.get('options',{}); steps=[]; available=dict(inputs)
     # All relevant explicit input hashes bind the run directory; no dates or review time.
     hashes={key:sha(value) if P(value).is_file() else sha(P(value)/'episode.json') for key,value in inputs.items()}
@@ -73,19 +107,33 @@ def plan(request):
     identity={'request':request,'inputs':hashes,'contract_sha256':sha(CONTRACT),'implementation':sha(P(__file__))}
     run_key=canonical(identity); work=root/'workflow'/'runs'/run_key[:20]; tokens=dict(hashes)
     for stage in stages:
-        missing=[k for k in REQUIRED[stage] if k not in available]
+        needs=REQUIRED[stage]
+        if rawcut and stage=='final_edit': needs=['rawcut']
+        if rawcut and stage=='mastering': needs=['mix','series_profile']+(['cold_open'] if 'cold_open' in inputs else [])
+        if review and stage in ('enrichment','preview','package','publish'): needs=needs+['master_report','qa_receipt','audio']
+        missing=[k for k in needs if k not in available]
         if missing: raise ValueError(stage+' missing required_inputs: '+','.join(missing))
         relevant_options=options if stage in ('mastering','delivery','transcription') else {}
-        stage_key=canonical({'stage':stage,'source_kind':request['source_kind'],'inputs':{k:tokens[k] for k in REQUIRED[stage]+(['model'] if stage=='transcription' and 'model' in tokens else [])},'options':relevant_options,'contract_sha256':identity['contract_sha256'],'orchestrator':identity['implementation']})
+        stage_key=canonical({'stage':stage,'source_kind':request['source_kind'],'inputs':{k:tokens[k] for k in needs+(['model'] if stage=='transcription' and 'model' in tokens else [])},'options':relevant_options,'contract_sha256':identity['contract_sha256'],'orchestrator':identity['implementation']})
         out=root/'workflow'/'stages'/stage/stage_key[:20]; command=None
         if stage in ('intake','inspect_finished'):
             # probe only happens in build, never during planning.
             command=['ffprobe','-v','error','-select_streams','a:0','-show_streams','-show_format','-of','json',available['audio']]
+        elif stage=='final_edit' and rawcut:
+            command=[sys.executable,'-B',module('podcast-final-edit','final_edit.py'),'rawcut','--request',available['rawcut'],'--output-dir',str(out/'cut')]
+            available['mix']=str(out/'cut/mix.json'); tokens['mix']=stage_key
+            available['qa_flags']=str(out/'cut/qa_flags.json')
         elif stage=='final_edit':
             command=[sys.executable,module('podcast-final-edit','final_edit.py'),'render-review','--edl',available['edl'],'--output',str(out/'review.wav'),'--report',str(out/'render-report.json')]; available['audio']=str(out/'review.wav'); tokens['audio']=stage_key
         elif stage in ('mastering','delivery'):
             mode=options.get(stage+'_mode','loudness_only' if stage=='mastering' else 'encode_only')
-            if stage=='delivery' and request['source_kind']=='raw_recording' and 'mastering' in stages:
+            if stage=='mastering' and rawcut:
+                command=[sys.executable,'-B',module('podcast-mastering','mastering.py'),'--mix-manifest',available['mix'],'--series-profile',inputs['series_profile'],'--mode',mode,'--output-dir',str(out/'media')]
+                if 'cold_open' in inputs: command+=['--cold-open',inputs['cold_open']]
+                if 'peak_headroom' in options: command+=['--peak-headroom',str(options['peak_headroom'])]
+                available['audio']=str(out/'media/delivery.mp3'); tokens['audio']=stage_key
+                available['master_report']=str(out/'media/report.json')
+            elif stage=='delivery' and request['source_kind']=='raw_recording' and 'mastering' in stages:
                 # Mastering already produces compliant delivery MP3; avoid duplicate encoding.
                 command=None
             else:
@@ -106,7 +154,9 @@ def plan(request):
         elif stage=='publish':
             command=[sys.executable,module('podcast-transistor-publish','publish.py'),'--package',available['package'],'--authorization',available['authorization'],'--state-dir',str(root/'publish-state'),'--mode','publish']
             if 'artwork_verification' in available: command+=['--artwork-verification',available['artwork_verification']]
-        steps.append({'stage':stage,'command':command,'output_dir':str(out),'stage_key':stage_key,'external_mutation':stage=='publish','required_inputs':REQUIRED[stage]})
+        if review and stage in ('enrichment','preview'):
+            command+=['--master-report',inputs['master_report'],'--qa-receipt',inputs['qa_receipt']]
+        steps.append({'stage':stage,'command':command,'output_dir':str(out),'stage_key':stage_key,'external_mutation':stage=='publish','required_inputs':needs})
     return {'contract_version':'2.0','run_key':run_key,'identity':identity,'stages':stages,'steps':steps,'work_dir':str(work),'outputs':available,'execution_status':'planned','media_executed':False}
 
 def atomic(path,value):
@@ -120,8 +170,20 @@ def build(request):
     lock=P(request['package_root']).absolute()/'workflow'/'.build.lock'
     fd=os.open(lock,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
     try:
-        os.write(fd,str(os.getpid()).encode()); os.close(fd); atomic(work/'plan.json',result)
+        os.write(fd,str(os.getpid()).encode()); os.close(fd)
+        if 'rawcut' in request['inputs'] and any(P(step['output_dir']).exists() for step in result['steps']):
+            raise ValueError('existing rawcut checkpoint; preserve the run and choose a new package root')
+        atomic(work/'plan.json',result)
         for step in result['steps']:
+            if 'qa_receipt' in step['required_inputs']:
+                sys.path.insert(0,str(SKILLS/'podcast-production-workflow/scripts'))
+                import rawcut_qc
+                files=result['outputs']
+                rawcut_qc.check(files['master_report'],files['audio'],files['qa_receipt'])
+                if step['stage'] in ('package','publish'):
+                    episode=json.loads((P(files['package'])/'episode.json').read_text())
+                    if sha(files['audio']) !=episode['artifacts']['delivery_audio']['sha256']:
+                        raise ValueError('package does not bind reviewed audio; verify chapter derivative separately')
             out=P(step['output_dir']); out.mkdir(parents=True,exist_ok=True); report_path=out/'stage-report.json'
             # Never skip publishing on local status: controller reconciles remote state.
             if report_path.exists() and step['stage'] in ('preview',):

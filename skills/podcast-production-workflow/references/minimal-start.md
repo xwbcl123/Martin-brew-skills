@@ -5,7 +5,7 @@
 User supplies access to:
 
 1. Original media (a WFP alone contains no usable original sound).
-2. A saved human rough-cut `.wfp`, with one identifiable source/timeline.
+2. A [native listening trio](native-rawcut.md) or a saved human rough-cut `.wfp`, with one identifiable source/timeline.
 3. `_meta.md` declaring episode/show identity, media/project locations and speaker-to-stream/channel roles.
 
 These can live at separate paths referenced by metadata. Existing rough-cut subtitles or an export help when available, but are not mandatory for direct-FFmpeg deletion-structure processing. Already finished audio skips the rough-cut requirement and enters at the earliest applicable missing stage.

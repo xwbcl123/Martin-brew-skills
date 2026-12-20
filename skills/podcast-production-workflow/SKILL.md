@@ -1,13 +1,15 @@
 ---
 name: podcast-production-workflow
-description: "Start or resume podcast production from a human Filmora rough cut (WFP), original media and speaker-role metadata, or finished audio. Guide first-time setup; coordinate editing, mastering, audio review, transcription, enrichment, preview, independent acceptance and explicitly authorized v2 publication without repeated human checkpoints."
+description: "Start or resume podcast production from a native-listening or human Filmora rough cut (WFP), original media and speaker-role metadata, or finished audio. Guide first-time setup; coordinate editing, mastering, audio review, transcription, enrichment, preview, independent acceptance and explicitly authorized v2 publication without repeated human checkpoints."
 ---
 
 # Podcast Production Workflow
 
-Use this Skill as the single entry for a podcast episode. The recommended handoff is **human rough cut → saved WFP + original media + `_meta.md` role declarations → agent completion through publication**. Existing finished audio may enter downstream. Personal identities, show IDs, models and machine paths are configured inputs, not prerequisites tied to one owner.
+Use this Skill as the single entry for a podcast episode. The recommended handoff is **native or human rough cut → saved WFP + original media + `_meta.md` role declarations → agent completion through publication**. Existing finished audio may enter downstream. Personal identities, show IDs, models and machine paths are configured inputs, not prerequisites tied to one owner.
 
-## Recommended Entry: Human Rough Cut, Agent Completion
+## Recommended entry · Native Raw Cut or an approved human edit
+
+For a new edit, follow [Native Raw Cut v1](references/native-rawcut.md). Use actual listening → editable WFP, CSV and review → quick spot check → synchronized stems → series master → hash-bound final listening → enrichment. For an approved native cut start directly at the linked v2 rawcut adapter. Keep heavy ASR calibration and human restore as fallbacks. ASR on the final delivery remains a separate downstream step.
 
 Read [references/minimal-start.md](references/minimal-start.md). For a first-time user, also read [references/first-run-and-handoff.md](references/first-run-and-handoff.md); guide setup once and reuse verified configuration on later episodes. The packaged `scripts/startup.py setup/check` provides offline configuration and batched intake diagnostics; `requirements-local.txt` declares local Python dependencies.
 
@@ -320,8 +322,8 @@ Rationale, timings and evidence live in the owner's private EP04 session notes (
 
 Following publication verification (H4a), execute storage governance (H4b) to maintain workshop hygiene:
 1. **Probe and scratch backup**: Back up diagnostic/audio-probe slices (e.g., initial 10s audio slices, test stems) to `12_workflow_backups/<date_slug>/` with an inventory of files and hashes before removal.
-2. **Raw directory hygiene**: In `01_raw_obs/<date_slug>/`, preserve strictly authoritative raw recording (`_raw.mp4`), rough-cut WFP project (`.wfp`), initial cut subtitles (`_raw_初剪.srt`), and role declarations (`_meta.md`). Remove temporary test subdirectories.
-3. **Runtime scratch cleanup**: Remove temporary session files in `/tmp/` (e.g. `epNN_*`, `geek-family-*`).
+2. **Raw directory hygiene**: In `01_raw_obs/<date_slug>/`, preserve strictly authoritative raw recording (`_raw.mp4`), rough-cut WFP project (`.wfp`), initial cut subtitles (`_raw_初剪.srt`), and role declarations (`_meta.md`). Preserve test directories until cleanup is separately authorized.
+3. **Runtime scratch cleanup**: Inventory scratch files by exact run and path. Remove them only with separate cleanup authorization.
 4. **Gate 4 closure**: Once storage cleanup and backup are verified, mark `Gate 4: Storage Cleaned` as `__YES__` and transition Notion Master DB status to `🧹 08_Archived & Cleaned`.
 
 ## Notion collaboration projection (non-blocking)

@@ -5,6 +5,8 @@ description: Create immutable MP3 delivery candidates with explicit synchronized
 
 # Podcast Mastering
 
+[Native rawcut mixes](../podcast-production-workflow/references/native-rawcut.md) bind qa_flags.json. Use the mix manifest and series profile. A reviewed optional `--cold-open selection.json` prepends an excerpt before the intro. Without a verified selection omit this argument. Technical QC leaves listening review open. Verify the final receipt before enrichment.
+
 Use `python3 scripts/mastering.py --input SOURCE --output-dir NEW_DIR` from this Skill. Default `encode_only` encodes MP3 at 192 kbps without a loudness filter. Inspect `report.json` actual codec and decoded sample count; a `.mp3` suffix does not establish an MP3 codec.
 
 Select `--mode loudness_only` only when amplitude processing is within the task scope. This reuses the existing production workflow's pure loudness measurement, applies measured static gain plus an oversampled peak limiter with latency compensation, and measures the final encoded MP3 again. The limiter changes peak dynamics; the report states the actual method and gain. This avoids FFmpeg loudnorm's implicit dynamic fallback when linear constraints cannot be satisfied. The default pre-encoding peak headroom is 2 dB below the shared profile ceiling. Source clipping is not repaired. Use a new output directory with larger `--peak-headroom` if MP3 true peak remains above profile. Never relax the profile to pass.

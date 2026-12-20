@@ -65,7 +65,7 @@ def cache(output, identity, source):
     if observed!=report['output'] or measured_input!=report['input'] or metrics!=report['metrics'] or verified_checks!=report['checks'] or report['qc_status']!=('pass' if all(verified_checks.values()) else 'fail'): raise ValueError('cache measured QC evidence mismatch')
     return report
 
-def produce(source, output, profile_file=None, profile_id='podcast_mp3', mode='encode_only', bitrate=192, peak_headroom=2.0, series_profile=None, mix_manifest=None):
+def produce(source, output, profile_file=None, profile_id='podcast_mp3', mode='encode_only', bitrate=192, peak_headroom=2.0, series_profile=None, mix_manifest=None, cold_open=None):
     if (source is None) == (mix_manifest is None): raise ValueError('choose exactly one source or mix manifest')
     source=P(source).resolve() if source is not None else None; output=P(output).resolve()
     profile_file=P(profile_file or ROOT/'podcast-release-package/references/v2/profiles.json')
@@ -77,6 +77,14 @@ def produce(source, output, profile_file=None, profile_id='podcast_mp3', mode='e
     if series and 48000 not in profile['sample_rates']: raise ValueError('series timebase incompatible with delivery profile')
     source_hash=sha256(source) if source else None
     identity={'stage':'delivery-v3','source_sample_rate':probe(source)['sample_rate'] if source else 48000,'implementation':sha256(P(__file__)),'series_implementation':sha256(P(__file__).with_name('series_audio.py')),'legacy_compute':sha256(ROOT/'podcast-production-workflow/scripts/master_audio_local.py'),'audio_sha256':source_hash,'series':series,'mix':mix,'profile':profile,'mode':mode,'bitrate':bitrate,'peak_headroom':peak_headroom,'ffmpeg':run(['ffmpeg','-version']).stdout}
+    hook=None
+    if cold_open is not None:
+        if not series: raise ValueError('cold open requires a series profile')
+        hook=json.loads(P(cold_open).read_text())
+        if not isinstance(hook,dict): raise ValueError('invalid cold open record')
+        identity['cold_open']=hook
+    if mix and 'qa_flags_sha256' in mix and not series:
+        raise ValueError('rawcut mix requires verified series bookends')
     cached=cache(output,identity,source)
     if cached: return cached
     output.parent.mkdir(parents=True,exist_ok=True)
@@ -89,7 +97,7 @@ def produce(source, output, profile_file=None, profile_id='podcast_mp3', mode='e
         body_info=probe(source)
         if series:
             body=source; source=tmp/'composed.wav'
-            composition=series_audio.compose(body,series,source)
+            composition=series_audio.compose(body,series,source,hook)
         before=probe(source)
         resampling=None
         if before['sample_rate'] not in profile['sample_rates']:
@@ -118,6 +126,9 @@ def produce(source, output, profile_file=None, profile_id='podcast_mp3', mode='e
         series_audio.recheck(series); series_audio.recheck(mix)
         report={'schema_version':'2.0','stage':'delivery','identity':identity,'run_key':digest(identity),'mode':mode,'processing':{'method':'static_gain_oversampled_peak_limiter' if mode=='loudness_only' else 'encode_only','normalization_type':'static_gain_plus_peak_limiting' if mode=='loudness_only' else 'none','gain_db':gain_db if mode=='loudness_only' else 0,'preencode_peak_target_dbtp':target_peak if mode=='loudness_only' else None,'oversample_rate':192000 if mode=='loudness_only' else None,'limiter_latency_compensated':mode=='loudness_only'},'input':before,'output':after,'before_metrics':measured,'metrics':metrics,'checks':checks,'qc_status':'pass' if all(checks.values()) else 'fail','precision':'codec_frame','timeline_changed':False,'limitations':['Source clipping cannot be restored.','Encoder delay/padding unavailable; decoded sample counts are observed.','Oversampled sample limiter approximates true-peak control; only final encoded measurement establishes compliance.'],'outputs':{p.name:artifact(p) for p in tmp.iterdir()}}
         report['schema_version']='3.0'
+        if mix and 'qa_flags_sha256' in mix:
+            report['qa_status']='review_required'
+            report['publish_authorized']=False
         report['body_input']=body_info
         report['resampling']=resampling
         report['series_contract']=series
@@ -151,5 +162,9 @@ def produce(source, output, profile_file=None, profile_id='podcast_mp3', mode='e
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__); inputs=ap.add_mutually_exclusive_group(required=True); inputs.add_argument('--input',type=P); inputs.add_argument('--mix-manifest',type=P); ap.add_argument('--series-profile',type=P); ap.add_argument('--output-dir',type=P,required=True); ap.add_argument('--mode',choices=['encode_only','loudness_only'],default='encode_only'); ap.add_argument('--profile-file',type=P); ap.add_argument('--profile-id',default='podcast_mp3'); ap.add_argument('--bitrate',type=int,default=192); ap.add_argument('--peak-headroom',type=float,default=2.0)
-    a=ap.parse_args(); report=produce(a.input,a.output_dir,a.profile_file,a.profile_id,a.mode,a.bitrate,a.peak_headroom,a.series_profile,a.mix_manifest); print(json.dumps({'report':str(a.output_dir/'report.json'),'report_sha256':sha256(a.output_dir/'report.json'),'run_key':report['run_key'],'qc_status':report['qc_status']}))
+    ap.add_argument('--cold-open',type=P)
+    a=ap.parse_args()
+    try: report=produce(a.input,a.output_dir,a.profile_file,a.profile_id,a.mode,a.bitrate,a.peak_headroom,a.series_profile,a.mix_manifest,a.cold_open)
+    except (ValueError,OSError,KeyError,TypeError,subprocess.CalledProcessError) as exc: ap.error(str(exc))
+    print(json.dumps({'report':str(a.output_dir/'report.json'),'report_sha256':sha256(a.output_dir/'report.json'),'run_key':report['run_key'],'qc_status':report['qc_status']}))
 if __name__=='__main__': main()

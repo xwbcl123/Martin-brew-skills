@@ -47,7 +47,7 @@ When generating episode cover artwork via ImageGen models directly (e.g., Luna, 
 - **Integrated Typography over Programmatic Overlay**: Prioritize integrated model generation where typography (series brand mark, episode capsule, primary title) is rendered as physical elements of the scene (paper relief, casting natural micro-shadows and ambient light bounce) rather than flat programmatic PIL/ImageMagick overlays.
 - **Top Layout Reserve (顶部留白契约)**: The top 25%~28% of the canvas MUST be reserved as clean, low-clutter, warm-neutral or light-toned background space dedicated to brand and title typography. Main visual scene elements and character actions must be anchored in the lower 72%~75%.
 - **Four-Tier Typography Hierarchy (四级文字层级)**:
-  1. *Series Brand Wordmark (品牌字标)*: Centered, elegant, bilingual e.g. `极客家庭 / GEEK FAMILY`.
+  1. *Series Brand Wordmark (品牌字标)*: Centered, elegant, bilingual e.g. `系列名称 / SERIES TITLE`.
   2. *Episode Marker Capsule (单集胶囊)*: Top corner rounded rectangle pill tag (e.g., `EP08`).
   3. *Primary Title (主标题)*: High-contrast, bold, clear Simplified Chinese, strictly limited to 1-2 lines.
   4. *Subtitle (副标题, optional)*: Font size ~60% of primary title, separated by subtle divider or spacing.

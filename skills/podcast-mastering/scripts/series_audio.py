@@ -95,8 +95,14 @@ def load_mix(path):
                            matrix=matrix, role=entry.get('role', 'unspecified'), **info))
     if not any(x for track in tracks for row in track['matrix'] for x in row):
         raise ValueError('mix matrix is entirely muted')
-    return dict(manifest_path=str(path), manifest_sha256=sha(path), tracks=tracks,
-                sample_rate=RATE, samples=tracks[0]['samples'])
+    result = dict(manifest_path=str(path), manifest_sha256=sha(path), tracks=tracks,
+                  sample_rate=RATE, samples=tracks[0]['samples'])
+    if 'qa_flags_sha256' in data:
+        flags = path.with_name('qa_flags.json')
+        if sha(flags) != data['qa_flags_sha256']:
+            raise ValueError('rawcut QA file changed')
+        result.update(qa_flags_sha256=sha(flags), qa_flags_path=str(flags))
+    return result
 
 def render_mix(mix, output):
     argv = ['ffmpeg', '-v', 'error', '-nostdin', '-n']
@@ -112,7 +118,23 @@ def render_mix(mix, output):
     if observe(output)['samples'] != mix['samples']:
         raise ValueError('mixed sample accounting mismatch')
 
-def compose(body, series, output):
+def approved_hook(hook, body_hash, samples):
+    if hook is None:
+        return None
+    if hook.get('approved') is not True or hook.get('quality') != 'pass':
+        raise ValueError('unapproved/low-quality cold open; omit it or obtain a reviewed selection')
+    if hook.get('body_sha256') != body_hash:
+        raise ValueError('cold open refers to a different body')
+    start, end = hook['start_sample'], hook['end_sample']
+    if (type(start) is not int or type(end) is not int or not 0 <= start < end <= samples
+            or not 15 * RATE <= end - start <= 25 * RATE):
+        raise ValueError('cold open must be 15–25 seconds within this body')
+    if not all(isinstance(hook.get(k), str) and hook[k].strip() for k in ('reviewer','evidence')):
+        raise ValueError('cold open needs actual listening and selection evidence')
+    return start, end
+
+
+def compose(body, series, output, hook=None):
     info = observe(body)
     if info['sample_rate'] != RATE:
         raise ValueError('series body must be 48 kHz; resample explicitly before composition')
@@ -121,13 +143,23 @@ def compose(body, series, output):
                '[1:a:0]aformat=sample_fmts=fltp:channel_layouts=stereo[b];'
                f"[2:a:0]aformat=sample_fmts=fltp,volume={outro['gain_db']}dB:precision=double[o];"
                '[i][b][o]concat=n=3:v=0:a=1[out]')
+    span = approved_hook(hook, sha(body), info['samples']) if hook is not None else None
+    extra = 0
+    if span:
+        start, end = span
+        extra = end - start
+        # The excerpt is repeated intentionally. Leave all body samples in place.
+        filters = filters.replace('[b];', '[st];[st]asplit=2[b][excerpt];'
+            f'[excerpt]atrim=start_sample={start}:end_sample={end},asetpts=PTS-STARTPTS,'
+            f'afade=t=in:ss=0:ns=960,afade=t=out:ss={extra-960}:ns=960[h];')
+        filters = filters.replace('[i][b][o]concat=n=3', '[h][i][b][o]concat=n=4')
     run(['ffmpeg', '-v', 'error', '-nostdin', '-n', '-i', intro['path'], '-i', body,
          '-i', outro['path'], '-filter_complex', filters, '-map', '[out]',
          '-ar', RATE, '-c:a', 'pcm_f32le', output])
-    expected = intro['samples'] + info['samples'] + outro['samples']
+    expected = extra + intro['samples'] + info['samples'] + outro['samples']
     if observe(output)['samples'] != expected:
         raise ValueError('composed sample accounting mismatch')
-    return dict(sample_rate=RATE, samples=expected, body_offset_samples=intro['samples'],
+    timeline = dict(sample_rate=RATE, samples=expected, body_offset_samples=intro['samples'] + extra,
                 segments=[dict(role='intro', start_sample=0, end_sample=intro['samples']),
                           dict(role='body', start_sample=intro['samples'],
                                end_sample=intro['samples'] + info['samples']),
@@ -136,9 +168,21 @@ def compose(body, series, output):
                 overlap_samples=0, mapping_kind='concatenation-with-slope-one-body',
                 final_asr_required=True, final_chapters_required=True)
 
+    if extra:
+        for seg in timeline['segments']:
+            seg['start_sample'] += extra
+            if seg['role'] != 'outro':
+                seg['end_sample'] += extra
+        timeline['segments'].insert(0, dict(role='cold_open', start_sample=0, end_sample=extra,
+            body_start_sample=start, body_end_sample=end, edge_fade_samples=960))
+    return timeline
+
+
 def recheck(contract):
     if not contract:
         return
+    if 'qa_flags_path' in contract and sha(contract['qa_flags_path']) != contract['qa_flags_sha256']:
+        raise ValueError('rawcut QA file changed during mastering')
     for key in ('profile_path', 'manifest_path'):
         if key in contract and sha(contract[key]) != contract[key.replace('_path', '_sha256')]:
             raise ValueError('configuration changed during rendering')
