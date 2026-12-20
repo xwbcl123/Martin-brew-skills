@@ -28,8 +28,11 @@ DEFAULT_DENY = [
     r"/Users/[^\s<\"']+", r"[A-Za-z]:\\\\Users\\\\", r"~/[A-Za-z]",
     r"\bcommit\b", r"\bgit\b",
     r"Walnut Exporter",
-    r"不纳入本报告", r"口误已校准", r"仅供输入", r"按你要求(?:删除|调整)", r"章节过渡",
+    r"不纳入本报告", r"口误已校准", r"仅供输入", r"按你要求(?:删除|调整)",
 ]
+# Denied on slide text and the PDF text layer only: speaker notes may keep these as presenter cues.
+SLIDE_ONLY_DENY = [r"章节过渡"]
+NOTES_PART = re.compile(r"^ppt/notes(?:Slides|Masters)/")
 ZH_STYLE = [r"[「」]", r"——", r"—", r"–"]
 TEXT_TAGS = re.compile(r"<a:t>([^<]*)</a:t>|<c:v>([^<]*)</c:v>|<t>([^<]*)</t>")
 ATTR = re.compile(r'\b(?:descr|title)="([^"]*)"')
@@ -80,6 +83,7 @@ def main():
     if a.zh_style:
         pats += ZH_STYLE
     rx = re.compile("|".join(f"(?:{p})" for p in pats), re.IGNORECASE)
+    rx_slide = re.compile("|".join(f"(?:{p})" for p in SLIDE_ONLY_DENY), re.IGNORECASE)
     findings = 0
     for f in a.files:
         p = Path(f)
@@ -89,6 +93,8 @@ def main():
         parts = texts_from_pptx(p) if p.suffix.lower() == ".pptx" else texts_from_pdf(p)
         for name, text in parts:
             hits = [m.group(0) for m in rx.finditer(text)]
+            if not NOTES_PART.match(name) and "docProps" not in name and not name.endswith("pdfinfo"):
+                hits += [m.group(0) for m in rx_slide.finditer(text)]
             if "docProps" not in name and not name.endswith("pdfinfo"):
                 hits += [h for h in HASHLIKE.findall(text) if not h.isdigit() and re.search(r"[a-f]", h)]
             for h in sorted(set(hits)):

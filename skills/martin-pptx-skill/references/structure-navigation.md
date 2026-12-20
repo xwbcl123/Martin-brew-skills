@@ -55,7 +55,7 @@ Do not guess when to insert chapter divider slides; apply this length-driven rul
 
 ### 1.5 Divider labels
 
-- Never print build-process words such as `章节过渡` on a slide. A divider shows only the chapter badge/icon, separation line, chapter title, lead and scope chips; an optional kicker must be audience-facing (e.g. `Chapter 2`). `scan_external_traces.py` and `eval_deck_quality.py` both flag `章节过渡`, including in speaker notes that travel with the file.
+- Never print build-process words such as `章节过渡` on a slide. A divider shows only the chapter badge/icon, separation line, chapter title, lead and scope chips; an optional kicker must be audience-facing (e.g. `Chapter 2`). `scan_external_traces.py` and `eval_deck_quality.py` both flag `章节过渡` on slide text and in the PDF text layer. Speaker notes may keep it as a presenter cue (e.g. `章节过渡页：第 1 部分…`), and Outlines / specs may use it as planning vocabulary.
 
 ## 2. Anti-Confusion List Numbering
 

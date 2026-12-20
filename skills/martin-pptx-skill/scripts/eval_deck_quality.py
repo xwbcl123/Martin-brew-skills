@@ -29,7 +29,10 @@ TAKEAWAY_RE = re.compile(r"(?:takeaway|summary|总结|核心结论|关键要点|
 NEXT_STEP_TITLE_RE = re.compile(r"(?:下一步|next\s+steps)", re.IGNORECASE)
 APPENDIX_RE = re.compile(r"(?:附录|appendix|annex|backup)", re.IGNORECASE)
 OVERREACH_RE = re.compile(r"(?:请[^，。；\n]{0,8}(?:判断|拍板|决定|把关|定夺)|请示)")
-PROCESS_LEAK_RE = re.compile(r"(?:不纳入本报告|口误已校准|仅供输入|按你要求(?:删除|调整)|内部草稿|章节过渡)")
+PROCESS_LEAK_RE = re.compile(r"(?:不纳入本报告|口误已校准|仅供输入|按你要求(?:删除|调整)|内部草稿)")
+# Build-process labels that must never be printed on a slide; speaker notes may keep them as presenter cues,
+# and Outlines / specs use them as planning vocabulary.
+SLIDE_ONLY_LEAK_RE = re.compile(r"章节过渡")
 BANNED_WORDING_RE = re.compile(r"(?:竞对|同一攻击)")
 LEGAL_METRIC_RE = re.compile(r"(?:Art\.|Article|第\s*\d+\s*条|202\d-\d{2}|20[23]\d\s*年|\bEU\s*\d+|\bISO\s*\d+)")
 # Bare list numeral: "1. x", "1、x", "1)x", "1．x" or "1 x". The (?!\d) guard keeps years / multi-digit numbers
@@ -524,7 +527,7 @@ def evaluate_pptx(pptx_path: Path, audience_role: str = "general") -> dict[str, 
         m = OVERREACH_RE.search(combined)
         if m:
             overreach_hits.append(f"slide {i}: {m.group(0)}")
-        m = PROCESS_LEAK_RE.search(combined)
+        m = PROCESS_LEAK_RE.search(combined) or SLIDE_ONLY_LEAK_RE.search("\n".join(texts))
         if m:
             leak_hits.append(f"slide {i}: {m.group(0)}")
     overreach_blocks = audience_role in ("advisor", "decision")

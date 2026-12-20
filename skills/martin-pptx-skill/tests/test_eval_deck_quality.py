@@ -428,11 +428,50 @@ class EvalDeckQualityTests(TemplateDeckMixin, unittest.TestCase):
         self.assertIn("visual_L03_journey", alpha["evidence"])
         self.assertNotIn("'slide 3: visual'", alpha["evidence"])
 
-    def test_scan_external_traces_denies_meta_label(self):
+    def _meta_label_decks(self):
+        """Two 3-slide decks: '章节过渡' only in speaker notes, and '章节过渡' printed on the slide."""
+        paths = {}
+        for kind in ("notes", "slide"):
+            prs = _blank_deck()
+            for i in range(3):
+                s = prs.slides.add_slide(prs.slide_layouts[5])
+                _textbox(s, "章节过渡" if (kind == "slide" and i == 1) else "正文说明")
+                s.notes_slide.notes_text_frame.text = "章节过渡页：第 1 部分。\nSources: S1" if i == 1 else "Sources: S1"
+            p = self.root / f"meta_{kind}.pptx"
+            prs.save(str(p))
+            paths[kind] = p
+        return paths
+
+    def test_meta_label_allowed_in_notes_flagged_on_slide(self):
+        paths = self._meta_label_decks()
+        notes_only = _by_id(eval_mod.evaluate_pptx(paths["notes"]))["authority_and_leak"]
+        self.assertTrue(notes_only["passed"], notes_only)
+        on_slide = _by_id(eval_mod.evaluate_pptx(paths["slide"]))["authority_and_leak"]
+        self.assertFalse(on_slide["passed"], on_slide)
+        self.assertIn("章节过渡", on_slide["evidence"])
+
+    def test_scan_external_traces_meta_label_slide_only(self):
+        import subprocess
         spec_s = importlib.util.spec_from_file_location("scan_external_traces", SCAN_PATH)
         scan = importlib.util.module_from_spec(spec_s)
         spec_s.loader.exec_module(scan)
-        self.assertIn(r"章节过渡", scan.DEFAULT_DENY)
+        self.assertIn(r"章节过渡", scan.SLIDE_ONLY_DENY)
+        self.assertNotIn(r"章节过渡", scan.DEFAULT_DENY)
+        paths = self._meta_label_decks()
+        notes_run = subprocess.run([sys.executable, "-B", str(SCAN_PATH), str(paths["notes"])],
+                                   capture_output=True, text=True)
+        self.assertEqual(notes_run.returncode, 0, notes_run.stdout)
+        slide_run = subprocess.run([sys.executable, "-B", str(SCAN_PATH), str(paths["slide"])],
+                                   capture_output=True, text=True)
+        self.assertEqual(slide_run.returncode, 1, slide_run.stdout)
+        self.assertIn("ppt/slides/slide2.xml", slide_run.stdout)
+
+    def test_outline_may_plan_section_transitions(self):
+        md = self.root / "long_outline.md"
+        md.write_text("# Outline\n总页数：23 页\n## 目录\n- ① **背景**\n- ② **规划**\n"
+                      "### Slide 3 章节过渡页（Icon + Separation Line + Text）\n", encoding="utf-8")
+        leak = [e for e in eval_mod.evaluate_outline(md)["expectations"] if "advise-not-decide" in e["text"]][0]
+        self.assertTrue(leak["passed"], leak)
 
     # ---- outline evaluator ------------------------------------------------------------------------
 
