@@ -144,6 +144,8 @@ def assemble(root, source, source_kind, show_id, episode_key, revision, image_ur
         if p.resolve()==source or any(q.is_symlink() for q in [p,*p.parents] if q.is_relative_to(root)) or not p.resolve().is_relative_to(root):
             raise ValueError('unsafe generated destination: '+str(p))
     content=contract.read(contract.safe(root,'content.json'))
+    em=contract.read(contract.safe(root,'preview/enrichment-manifest.json'))
+    contract.preview_renderer().check_inventory(content, root, root/'preview/episode.html', em, complete=False)
     content_show=(content.get('metadata') or {}).get('show_id')
     if content_show is not None and str(content_show)!=str(show_id):
         raise ValueError('content metadata show_id differs from --show-id')
@@ -279,7 +281,6 @@ def assemble(root, source, source_kind, show_id, episode_key, revision, image_ur
         ('cover_artwork_provenance','source-evidence/cover-artwork-provenance.json'),
         ('r2_cover_upload_manifest','source-evidence/r2-cover-upload-manifest.json')]:
         if (root/name).is_file(): add(role,root/name)
-    em=contract.read(root/'preview/enrichment-manifest.json')
     for i,a in enumerate(em['artifacts']+em['source_assets']):
         if a['path'] not in {v['path'] for v in artifacts.values()}:add('linked_'+str(i),root/a['path'])
     source=Path(source).resolve()

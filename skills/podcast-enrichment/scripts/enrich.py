@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import unicodedata
 from urllib.parse import quote, urlsplit
 
 
@@ -334,7 +335,94 @@ def _podcast_model(cli):
 # END podcast-config
 
 
+def reject_private_notes(value):
+    """Content is exported verbatim in several formats, including the preview."""
+    if isinstance(value, list):
+        for item in value:
+            reject_private_notes(item)
+    elif isinstance(value, dict):
+        if (value.get('private', False) is not False or value.get('visibility', 'public') != 'public'
+                or {'private_corrections', 'correction_ledger'} & value.keys()):
+            fail('private notes belong in the separate transcription ledger, outside public content')
+        for item in value.values():
+            reject_private_notes(item)
+
+
+def private_location(relative):
+    parts = [unicodedata.normalize('NFKC', part).casefold() for part in relative.parts]
+    return (any(p in {'transcription', 'private', '.private'} or '.private.' in p for p in parts)
+            or parts[-1] in {'corrections.json', 'corrections-corrected.json'})
+
+
+def public_source(root, value):
+    """Classify the actual file, independently of its display name or asset kind."""
+    path = inside(root, value)
+    if private_location(path.relative_to(root)):
+        fail('private evidence cannot be a public asset')
+    # Production media may be hard-linked. Only reject aliases of private sources.
+    if path.stat().st_nlink > 1:
+        for other in root.rglob('*'):
+            if (private_location(other.relative_to(root)) and not other.is_symlink()
+                    and other.is_file() and path.samefile(other)):
+                fail('private evidence alias cannot be a public asset')
+
+    # Media has a separate technical gate. Avoid reading entire recordings per range request.
+    with path.open('rb') as stream:
+        head = stream.read(16)
+    if not media_header(head):
+        document_text(path)
+    return path
+
+
+def media_header(head):
+    """Recognize the supported raster and audio containers, never by filename."""
+    return len(head) >= 12 and (
+        head.startswith((b'\x89PNG\r\n\x1a\n', b'\xff\xd8\xff', b'ID3', b'OggS'))
+        or (head.startswith(b'RIFF') and head[8:12] in (b'WAVE', b'WEBP'))
+        or (head[:2] == b'\0\0' and head[4:8] == b'ftyp')
+        or (head[0] == 0xff and head[1] & 0xe0 == 0xe0 and head[1] != 0xfe))
+
+
+def document_text(path):
+    """Use the JSON decoder's byte-order rules for both inspection and display."""
+    def checked_object(pairs):
+        obj = dict(pairs)
+        if len(obj) != len(pairs):
+            fail('ambiguous JSON asset')
+        if 'corrections' in obj and ('raw_json_sha256' in obj or 'audio_sha256' in obj):
+            fail('private transcription ledger cannot be a public asset')
+        return obj
+
+    payload = path.read_bytes()
+    encoding = json.detect_encoding(payload)
+    try:
+        text = payload.decode(encoding)
+    except UnicodeDecodeError:
+        fail('unrecognized public document encoding')
+    try:
+        obj = json.loads(text, object_pairs_hook=checked_object)
+    except json.JSONDecodeError:
+        # Only plain UTF-8 text (including captions) may fall back from JSON.
+        start = text.lstrip()
+        timestamped = re.match(r'^\[\d+:\d\d(?::\d\d)?\]', start)
+        if (encoding not in ('utf-8', 'utf-8-sig') or not start
+                or any(unicodedata.category(c) == 'Cc' and c not in '\r\n\t' for c in text)
+                or start.startswith('{') or (start.startswith('[') and not timestamped)):
+            fail('invalid JSON or unclassified public document')
+    else:
+        reject_private_notes(obj)
+    return text
+
+
+def public_inputs(data, root):
+    reject_private_notes(data)
+    paths = [data['audio_path'],data['cover_path']] + [
+        a['path'] for k in ('assets','audit_links') for a in data.get(k,[])]
+    return {p: public_source(root, p) for p in paths}
+
+
 def validate(data, root):
+    reject_private_notes(data)
     if not isinstance(data, dict): fail('content must be an object')
     modern = 'public_content' in data
     for key in ('title', 'show_title', 'launch_copy', 'language') + (() if modern else ('summary','description','show_notes','ai_disclosure')):
@@ -410,6 +498,7 @@ def validate(data, root):
             if key == 'assets':
                 if asset.get('kind') not in ('image', 'audio', 'text', 'download'): fail('asset kind invalid')
                 if asset['kind'] == 'image' and Path(asset['path']).suffix.lower() not in ('.png','.jpg','.jpeg','.webp'): fail('asset image must be raster')
+    public_inputs(data, root)
     if data.get('terminology_review') and data['terminology_review']['bindings']['audio_sha256'] != digest(inside(root,data['audio_path'])): fail('stale terminology audio binding')
     return {'segment_count': len(segments), 'reading_paragraph_count': len(reading), 'covered_source_segments': len(covered), 'duration': duration, 'semantic_grounding': 'requires_content_review', 'experience_ready': False}
 
@@ -433,7 +522,8 @@ def prose(text):
 
 
 def render(data, root, output, report):
-    def link(path): return esc(quote(os.path.relpath(inside(root, path), output.parent), safe='/'))
+    inputs = public_inputs(data, root)
+    def link(path): return esc(quote(os.path.relpath(inputs[path], output.parent), safe='/'))
     t = lambda text: ui(data, text)
     cover, audio = link(data['cover_path']), link(data['audio_path'])
     chapters = ''.join(f'<button class="chapter" data-seek="{c["start"]}"><span class="chapter-time">{timestamp(c["start"])}</span><span><strong>{esc(c["title"])}</strong><span class="chapter-summary">{esc(c["summary"])}</span></span><span aria-hidden="true">↗</span></button>' for c in data['chapters'])
@@ -444,7 +534,7 @@ def render(data, root, output, report):
     assets = ''
     for asset in data.get('assets', []):
         href = link(asset['path']); kind = asset['kind']
-        body = f'<img class="extra-image" src="{href}" alt="{esc(asset["title"])}">' if kind == 'image' else f'<audio controls preload="metadata" src="{href}"></audio>' if kind == 'audio' else prose(inside(root, asset['path']).read_text()) if kind == 'text' else ''
+        body = f'<img class="extra-image" src="{href}" alt="{esc(asset["title"])}">' if kind == 'image' else f'<audio controls preload="metadata" src="{href}"></audio>' if kind == 'audio' else prose(document_text(inputs[asset['path']])) if kind == 'text' else ''
         assets += f'<article class="extra-asset"><h3>{esc(asset["title"])}</h3>{body}<a href="{href}" download>{t("下载完整素材")}</a></article>'
     corrections = ''.join(f'<li><strong>{esc(c["original"])} → {esc(c["corrected"])}</strong><br>{esc(c["reason"])}</li>' for c in data['metadata']['corrections']) or t('<li>未提供单独纠错记录。</li>')
     status = data.get('status', {})
@@ -521,20 +611,48 @@ def write_content(data, root, content_path):
     write_atomic(inside(root, content_relative(root, content_path)), json.dumps(data, ensure_ascii=False, indent=2) + '\n')
 
 
+def artifact_names(modern):
+    return (['description.html'] if modern else []) + [
+        'aligned-transcript.json','reading-transcript.json','transcript.txt','reading-transcript.txt',
+        'show-notes.txt','launch-copy.txt','chapters.json','summary.txt','description.txt',
+        'ai-disclosure.txt','content-metadata.json']
+
+
+def check_inventory(data, root, preview, manifest, *, complete=True):
+    """An inventory cannot introduce new public paths, even with valid hashes."""
+    reject_private_notes(manifest)
+    expected = public_inputs(data, root)
+    # A draft may be incomplete. No stage may introduce undeclared sources.
+    sources = {a['path'] for a in manifest['source_assets']}
+    if not sources <= expected.keys() or (complete and sources != expected.keys()):
+        fail('unapproved preview source inventory')
+    parent = preview.parent.relative_to(root)
+    allowed = {str(parent / name) for name in artifact_names('public_content' in data) + [preview.name]}
+    outputs = {a['path'] for a in manifest['artifacts']}
+    if not outputs <= allowed or (complete and outputs != allowed):
+        fail('unapproved preview artifact inventory')
+    for row in manifest['artifacts']:
+        public_source(root, row['path'])
+
+
 def build(data, root, output, content_path, rewrite_content=False):
     if (root / 'seal.json').exists(): fail('sealed package cannot be built in place; create a new revision')
     report = validate(data, root)
     output = inside(root, os.path.relpath(output, root), existing=False)
     if output.suffix != '.html': fail('output must be .html')
     modern = 'public_content' in data
-    names = (['description.html'] if modern else []) + ['aligned-transcript.json','reading-transcript.json','transcript.txt','reading-transcript.txt','show-notes.txt','launch-copy.txt','chapters.json','summary.txt','description.txt','ai-disclosure.txt','content-metadata.json','enrichment-manifest.json']
-    sources = {inside(root, data[k]) for k in ('audio_path','cover_path')} | {content_path.resolve()} | {inside(root, a['path']) for k in ('assets','audit_links') for a in data.get(k,[])}
+    if private_location(output.relative_to(root)):
+        fail('private evidence directory cannot contain public output')
+    names = artifact_names(modern) + ['enrichment-manifest.json']
+    inputs = public_inputs(data, root)
+    sources = set(inputs.values()) | {content_path.resolve()}
     targets = [output] + [inside(root, os.path.relpath(output.parent / n, root), existing=False) for n in names]
     if len(set(targets)) != len(targets) or set(targets) & sources: fail('output collides with an input or another generated artifact')
     manifest_path = output.parent / 'enrichment-manifest.json'
     if manifest_path in sources: fail('output collides with an input or another generated artifact')
     precheck_targets(output.parent, targets + [manifest_path])
     html_text = render(data, root, output, report)
+    source_assets = [{'path': p, 'sha256': digest(path)} for p,path in inputs.items()]
     output.parent.mkdir(parents=True, exist_ok=True)
     if rewrite_content: write_content(data, root, content_path)
     artifacts = {
@@ -549,7 +667,7 @@ def build(data, root, output, content_path, rewrite_content=False):
     }
     if modern: artifacts['description.html'] = public_html(data)
     for name, content in artifacts.items(): write_atomic(output.parent / name, content)
-    manifest = {'schema_version': 1, 'content_sha256': digest(content_path), 'audio_sha256': digest(inside(root,data['audio_path'])), 'cover_sha256': digest(inside(root,data['cover_path'])), 'validation': report, 'source_assets': [{'path': p, 'sha256': digest(inside(root,p))} for p in [data['audio_path'],data['cover_path']] + [a['path'] for k in ('assets','audit_links') for a in data.get(k,[])]], 'coverage_map': {'title':'h1','summary':'.lede','description':'#about','audio':'#player','cover':'.cover','chapters':'#chapters','show_notes':'#notes','reading_transcript':'#reading-panel','aligned_transcript':'#aligned-panel','launch_copy':'#launch-text','resources':'.resources','ai_disclosure':'.disclosure','additional_assets':'.extra-asset'}, 'coverage': list(artifacts), 'artifacts': [{'path': str((output.parent/name).relative_to(root)), 'sha256': digest(output.parent/name)} for name in artifacts]}
+    manifest = {'schema_version': 1, 'content_sha256': digest(content_path), 'audio_sha256': digest(inside(root,data['audio_path'])), 'cover_sha256': digest(inside(root,data['cover_path'])), 'validation': report, 'source_assets': source_assets, 'coverage_map': {'title':'h1','summary':'.lede','description':'#about','audio':'#player','cover':'.cover','chapters':'#chapters','show_notes':'#notes','reading_transcript':'#reading-panel','aligned_transcript':'#aligned-panel','launch_copy':'#launch-text','resources':'.resources','ai_disclosure':'.disclosure','additional_assets':'.extra-asset'}, 'coverage': list(artifacts), 'artifacts': [{'path': str((output.parent/name).relative_to(root)), 'sha256': digest(output.parent/name)} for name in artifacts]}
     write_atomic(manifest_path, json.dumps(manifest,ensure_ascii=False,indent=2)+'\n')
     return manifest
 

@@ -62,6 +62,32 @@ class StartupTests(unittest.TestCase):
         return self.run_cli('check', '--episode-dir', self.episode, '--config', self.config,
                             '--mode', 'local', *extra)
 
+    def test_frontmatter_requires_project_and_never_grants_authority(self):
+        import yaml
+        # The isolated HOME hides user-site packages on some systems.
+        self.env['PYTHONPATH'] = str(Path(yaml.__file__).resolve().parents[1])
+        self.media()
+        with zipfile.ZipFile(self.episode/'edit.wfp', 'w') as z:
+            z.writestr('project.json', '{}')
+        meta = self.episode/'_meta.md'
+        text = ('---\ntype: raw-media-meta\nepisode_id: episode\nfile_name: source.wav\n'
+                'speakers:\n  guest: "OBS Track 1 Left (0:a:0 Ch 0)"\n'
+                '  unused: "unassigned"\n---\n# Notes\n  - ignored\n')
+        meta.write_text(text)
+        self.assertEqual(self.check()[1]['status'], 'needs_input')
+        code, report = self.check('--wfp', 'edit.wfp')
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report['roles'][0]['absolute_stream'], 0)
+        self.assertEqual(report['next_stage'], 'validate_wfp_structure')
+        self.assertEqual(report['audio_review'], 'unverified')
+        self.assertFalse(report['publish_authorized'])
+        for altered in (text.replace('Ch 0', 'Ch 1'), text.replace('source.wav', '../source.wav'),
+                        text.replace('guest:', 'guest: one\n  guest:'), text+'- Episode: another\n',
+                        text.replace('speakers:', 'rough_cut_wfp: old.wfp\nspeakers:'),
+                        text.replace('episode_id: episode','episode_id: other')):
+            meta.write_text(altered)
+            self.assertEqual(self.check('--wfp', 'edit.wfp')[1]['status'], 'blocked')
+
     def test_setup_minimal_and_no_overwrite(self):
         self.assertEqual(self.setup_config()[0], 0)
         data = json.loads(self.config.read_text())

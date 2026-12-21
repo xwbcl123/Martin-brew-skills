@@ -37,6 +37,10 @@ From the directory containing the sibling skills, run the preflight with a fresh
 python3 -B podcast-final-edit/scripts/final_edit.py rawcut --request intake.json --output-dir audit --audit-only
 ```
 
+For a boundary repair, preserve the original audit. In a copy of shared.json change only the endpoints of existing, overlapping deletion intervals. Add `"revision":{"base_sha256":"…","edl":"repaired.json","sha256":"…","reason":"…"}` to a fresh intake. Use the original WFP-derived shared.json digest for base_sha256, even after several repairs. Bind the exact repaired file as sha256. Re-audit before rendering. Resolve CSV conflicts first. A different cut inventory or changed source requires a new approved project.
+
+Read `input_csv_matches_wfp` separately from `lineage.derived_edl_matches_wfp` in qa_flags.json. Changes list zero-based deletion indices, before/after half-open source intervals, signed body lengths gained and cumulative shifts in 48 kHz samples. Check video conform separately. A leading trim is a deletion, not a join. The master binds the flags and the emitted EDL by digest.
+
 For the actual workflow use a separate v2 request. Paths in v2 resolve from the shell working directory. Use a fresh, existing package root for each render revision.
 
 ```json
@@ -54,13 +58,15 @@ Read outputs.audio, master_report, qa_flags and mix from the result. Check retai
 
 Mark at most one coherent, engaging 15–25 second excerpt in the review alongside the trio. Store a separate JSON sidecar using 48 kHz **body** samples, start_sample, end_sample, body_sha256 of mixed-body.wav, reviewer, evidence, quality, approved. Default to approved=false. Omit it if repetitive, weak, out of context, unreviewed or rejected. After listening and authorized selection, only quality=pass and approved=true can enter via v2 inputs.cold_open or mastering --cold-open. Reuse an existing mix for another master revision. The order is excerpt → intro → unaltered body → outro. Verify transitions, repetition and mapped offsets on the decoded MP3. Rebuild release transcript and chapters from the final audio.
 
-Generate a blank receipt, make a separate reviewed copy, then verify it. Each decision needs the original ID, status resolved or accepted_after_listening, listened=true and specific timestamped evidence. Set reviewer truthfully. An unresolved defect requires repair in a new revision or an explicit acceptable listening judgment. A fade or technical QC pass cannot clear a flag by itself.
+Stop at delivery. Use outputs.listening_template or generate a blank receipt as below. The queue gives half-open 48 kHz delivery windows around every discontinuity, dense minutes and the goodbye through the outro. Compare word onsets and endings with the original at source_edges, prioritizing repairs, short contexts and dense runs. These are risks, never automatic defect findings. An existing master without a repair log still gets every join.
+
+Listen to the full delivery, including any intro or optional excerpt. In a separate copy keep the queue and digests unchanged. Fill coverage with ordered objects containing integer start_sample and end_sample, listened=true and specific evidence from each actual window. Start at zero, overlap if helpful, advance without gaps through queue.samples. A new audio or EDL revision needs fresh evidence. Without listening capability leave the template open and seek review. Verify the completed copy before transcription. Legacy receipts without coverage cannot authorize a new run. Each decision needs the original ID, status resolved or accepted_after_listening, listened=true and specific timestamped evidence. Set reviewer truthfully. An unresolved defect requires repair in a new revision or an explicit acceptable listening judgment. A fade or technical QC pass cannot clear a flag by itself.
 
 ```sh
 python3 -B podcast-production-workflow/scripts/rawcut_qc.py --master-report "$REPORT" --audio "$MP3" --template open.json
 python3 -B podcast-production-workflow/scripts/rawcut_qc.py --master-report "$REPORT" --audio "$MP3" --receipt reviewed.json
 ```
 
-Keep these files local, outside public copy. Pass audio, master_report and qa_receipt as v2 downstream inputs for raw recording enrichment through publication. Direct enrich.py accepts --master-report and --qa-receipt. Preserve the master identity even if the delivery is copied. Verify chapter-tagged derivatives separately with the existing media proof. Never relabel a raw cut as an imported finished file to skip a gate. The receipt validates declared evidence only. Independent listening, experience, implementation, release permissions and the sole publisher remain separate.
+Keep these files local, outside public copy. Pass audio, master_report and qa_receipt as v2 inputs when resuming a raw recording from transcription through publication. Direct enrich.py accepts --master-report and --qa-receipt. Preserve the master identity even if the delivery is copied. Verify chapter-tagged derivatives separately with the existing media proof. Never relabel a raw cut as an imported finished file to skip a gate. The receipt validates declared evidence only. Independent listening, experience, implementation, release permissions and the sole publisher remain separate.
 
 For the legacy single-WAV v2 fallback, resume downstream with audio and legacy_master_report bound to the original passing single-input master. This route rejects mixed or flagged masters. A repeated rawcut build requires a new package root to preserve existing evidence.

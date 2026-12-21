@@ -199,12 +199,17 @@ def subtitle(segments, vtt=False):
     chunks = [f'{i+1}\n{stamp(s["start"])} --> {stamp(s["end"])}\n{s["text"]}' for i,s in enumerate(segments)]
     return ('WEBVTT\n\n' if vtt else '')+'\n\n'.join(chunks)+'\n'
 
+def preview_renderer():
+    path = CONTRACT.parents[2]/'podcast-enrichment/scripts/enrich.py'
+    spec = importlib.util.spec_from_file_location('v2_enrichment_validator', path)
+    renderer = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(renderer)
+    return renderer
+
+
 def description(content):
     if "public_content" in content:
-        module_path = CONTRACT.parents[2]/"podcast-enrichment/scripts/enrich.py"
-        spec = importlib.util.spec_from_file_location("public_content_renderer", module_path)
-        renderer = importlib.util.module_from_spec(spec); spec.loader.exec_module(renderer)
-        return renderer.public_html(content)
+        return preview_renderer().public_html(content)
     def paras(s):
         return ''.join('<p>'+html.escape(x).replace('\n','<br>')+'</p>' for x in s.split('\n\n') if x.strip())
     chapters=''.join(f'<li>{int(c["start"])//60:02}:{int(c["start"])%60:02} {html.escape(c["title"])}</li>' for c in content['chapters'])
@@ -406,10 +411,7 @@ def validate(root, release=False, require_seal=False):
             for role,is_vtt in [('subtitles_srt',False),('subtitles_vtt',True)]:
                 if safe(root,artifacts[role]['path']).read_text().replace('\r\n','\n').strip() != subtitle(segments,is_vtt).strip():
                     errors.append('canonical subtitle differs: '+role)
-            module_path = CONTRACT.parents[2]/'podcast-enrichment'/'scripts'/'enrich.py'
-            spec = importlib.util.spec_from_file_location('v2_enrichment_validator',module_path)
-            renderer = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(renderer)
+            renderer = preview_renderer()
             render_report = renderer.validate(enrichment,root)
             preview = safe(root,artifacts['preview']['path'])
             if preview.read_text() != renderer.render(enrichment,root,preview,render_report):
@@ -419,9 +421,7 @@ def validate(root, release=False, require_seal=False):
                 errors.append('enrichment manifest stale')
             by_path = {a['path']:a for a in artifacts.values()}
             linked = em.get('artifacts',[])+em.get('source_assets',[])
-            must = {'aligned-transcript.json','reading-transcript.json','transcript.txt','reading-transcript.txt','show-notes.txt','launch-copy.txt','chapters.json','summary.txt','description.txt','ai-disclosure.txt','content-metadata.json',preview.name}
-            if not must.issubset({Path(a['path']).name for a in em.get('artifacts',[])}):
-                errors.append('enrichment output inventory incomplete')
+            renderer.check_inventory(enrichment, root, preview, em)
             for a in linked:
                 if a['path'] not in by_path or by_path[a['path']]['sha256'] != a['sha256'] or sha(safe(root,a['path'])) != a['sha256']:
                     errors.append('linked preview artifact missing/changed: '+a['path'])

@@ -2,6 +2,8 @@
 
 ## Standard handoff
 
+The existing Markdown template and UTF-8 YAML frontmatter with type `raw-media-meta` are accepted by `startup.py check`. For frontmatter bind episode_id to the folder name, file_name to a local basename, and speakers to named strings with one audio index and channel, e.g. `Guest: "Track 2 Left (0:a:1 Ch 0)"`. Only `unused` is skipped. Install the declared PyYAML dependency. Supply the approved project via `--wfp` and, for publish preflight, an explicit `--show-id` if rough_cut_wfp or target_show_id is absent. These are declarations only. Verify WFP structure and actual signals separately, especially a claimed dual mono stream.
+
 User supplies access to:
 
 1. Original media (a WFP alone contains no usable original sound).

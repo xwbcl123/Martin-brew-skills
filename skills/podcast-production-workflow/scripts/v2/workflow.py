@@ -68,14 +68,14 @@ def plan(request):
     if rawcut:
         if request['source_kind']!='raw_recording' or 'final_edit' not in stages or 'edl' in inputs:
             raise ValueError('rawcut requires raw_recording from final_edit without legacy edl')
-        if downstream or 'series_profile' not in inputs:
-            raise ValueError('rawcut requires series_profile; stop at delivery/transcription for final audio QA')
+        if downstream or 'transcription' in stages or 'series_profile' not in inputs:
+            raise ValueError('rawcut requires series_profile; stop at delivery for final audio QA before transcription')
         if 'audio' in inputs:
             cfg=json.loads(P(inputs['rawcut']).read_text())
             if (P(inputs['rawcut']).parent/cfg['raw']).resolve()!=P(inputs['audio']).resolve():
                 raise ValueError('intake differs from rawcut source')
     review=('master_report' in inputs or 'qa_receipt' in inputs or
-            (request['source_kind']=='raw_recording' and downstream))
+            (request['source_kind']=='raw_recording' and (downstream or 'transcription' in stages)))
     # Legacy single-source masters predate the flag inventory. Require the actual
     # matching technical report, never a switch that downgrades a rawcut mix.
     if review and 'legacy_master_report' in inputs:
@@ -110,7 +110,7 @@ def plan(request):
         needs=REQUIRED[stage]
         if rawcut and stage=='final_edit': needs=['rawcut']
         if rawcut and stage=='mastering': needs=['mix','series_profile']+(['cold_open'] if 'cold_open' in inputs else [])
-        if review and stage in ('enrichment','preview','package','publish'): needs=needs+['master_report','qa_receipt','audio']
+        if review and stage in ('transcription','enrichment','preview','package','publish'): needs=needs+['master_report','qa_receipt','audio']
         missing=[k for k in needs if k not in available]
         if missing: raise ValueError(stage+' missing required_inputs: '+','.join(missing))
         relevant_options=options if stage in ('mastering','delivery','transcription') else {}
@@ -136,6 +136,8 @@ def plan(request):
             elif stage=='delivery' and request['source_kind']=='raw_recording' and 'mastering' in stages:
                 # Mastering already produces compliant delivery MP3; avoid duplicate encoding.
                 command=None
+                if rawcut:
+                    available['listening_template']=str(out/'listening-open.json')
             else:
                 command=[sys.executable,module('podcast-mastering','mastering.py'),'--input',available['audio'],'--output-dir',str(out/'media'),'--mode',mode]
                 if 'peak_headroom' in options: command+=['--peak-headroom',str(options['peak_headroom'])]
@@ -200,6 +202,13 @@ def build(request):
                 qc=json.loads(module_report.read_text()).get('qc_status') if module_report.exists() else None
                 report['status']='succeeded' if process.returncode==0 and qc!='fail' else 'failed'
             else: report['status']='succeeded'; (out/'alias.json').write_text(json.dumps({'audio':result['outputs'].get('audio')}))
+            if step['stage']=='delivery' and 'listening_template' in result['outputs']:
+                sys.path.insert(0,str(SKILLS/'podcast-production-workflow/scripts'))
+                import rawcut_qc
+                files=result['outputs']
+                blank=rawcut_qc.template(files['master_report'],files['audio'])
+                with P(files['listening_template']).open('x') as f:
+                    json.dump(blank,f,ensure_ascii=False,indent=2)
             report['artifacts']={str(p):sha(p) for p in out.rglob('*') if p.is_file() and p!=report_path}; atomic(report_path,report)
             if report['status']!='succeeded': raise ValueError('stage failed: '+step['stage']+'; '+str(report_path))
         result['execution_status']='succeeded'; result['media_executed']=any(s in result['stages'] for s in ('mastering','delivery','transcription','final_edit')); atomic(work/'result.json',result); return result

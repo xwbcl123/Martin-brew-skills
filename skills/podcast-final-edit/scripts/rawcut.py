@@ -1,6 +1,7 @@
 """Adapt a verified, delete-only WFP to the shared renderer. Local review only."""
 import argparse
 import csv
+import hashlib
 import json
 import re
 import subprocess
@@ -173,6 +174,45 @@ def density(ranges):
                 high_density_minutes=[m for m, k in minutes.items() if k > 8],
                 counts_by_minute=minutes)
 
+def bind_revision(base, revision, directory, video_end):
+    """Only boundary repairs on the same approved deletion inventory are supported."""
+    original = (json.dumps(base, ensure_ascii=False, indent=2, allow_nan=False) + '\n').encode()
+    digest = hashlib.sha256(original).hexdigest()
+    report = dict(wfp_edl_sha256=digest, derived_edl_matches_wfp=True, changes=[], delta_samples=0)
+    if revision is None:
+        return base, report
+    require(isinstance(revision, dict) and set(revision) == {'base_sha256', 'edl', 'sha256', 'reason'}
+            and isinstance(revision['reason'], str) and revision['reason'].strip(),
+            'revision requires base_sha256, edl, sha256 and reason')
+    require(digest == revision['base_sha256'], 'stale WFP base EDL')
+    payload = (directory / revision['edl']).read_bytes()
+    require(hashlib.sha256(payload).hexdigest() == revision['sha256'], 'stale revised EDL')
+    candidate = json.loads(payload)
+    before, after = base['cuts'], candidate['cuts']
+    require({**candidate, 'cuts': before} == base and isinstance(after, list)
+            and len(after) == len(before), 'only existing deletion boundaries may change')
+    spans, _, _, samples = routes.geometry(candidate)
+    require(spans[-1][1] <= video_end, 'revised timeline exceeds video')
+    for i, (old, new) in enumerate(zip(before, after)):
+        require(set(old) == set(new), 'unexpected deletion fields')
+        if old == new:
+            continue
+        a, b = old['start_sample'], old['end_sample']
+        x, y = new['start_sample'], new['end_sample']
+        require(max(a, x) < min(b, y) and (a == 0) == (x == 0)
+                and (b == base['source_total_samples']) == (y == base['source_total_samples']),
+                'repair must preserve deletion identity and edge trims')
+        delta = (b - a) - (y - x)
+        report['delta_samples'] += delta
+        report['changes'].append(dict(cut_index=i, before=[a,b], after=[x,y],
+                                      delta_samples=delta, cumulative_samples=report['delta_samples']))
+    require(report['changes'] and samples == routes.geometry(base)[3] + report['delta_samples'],
+            'empty or inconsistent repair')
+    report.update(derived_edl_matches_wfp=False, revision_sha256=revision['sha256'],
+                  reason=revision['reason'])
+    return candidate, report
+
+
 def build(request, out, audit=False):
     cfg = json.loads(request.read_text())
     inputs = {k: (request.parent / cfg[k]).resolve() for k in ('raw', 'project', 'csv', 'review', 'meta')}
@@ -210,10 +250,17 @@ def build(request, out, audit=False):
                tracks=[dict(id=n, path=str(raw), sha256=hashes['raw'], stream_index=i)
                        for n, i in zip(obs['roles'], [obs['streams'][0], obs['streams'][1], obs['streams'][1]])])
     require(routes.geometry(edl)[3] == info['body_samples'], 'renderer clock differs from approved timeline')
+    edl, lineage = bind_revision(edl, cfg.get('revision'), request.parent, video_end)
+    if not lineage['derived_edl_matches_wfp']:
+        require(matches, 'reconcile conflicting CSV before a boundary repair')
+        ranges = routes.geometry(edl)[0]
+        info = density(ranges)
     flags = {'tail': 'Listen through the complete goodbye, any impact and outro',
              'seams': 'Listen for clicks, clipped phonemes, repeated speech and breath loss'}
     if info['high_density_minutes'] or info['joins_per_minute'] > 8:
         flags['density'] = '过度碎切风险区 · review dense runs at body minutes ' + str(info['high_density_minutes'])
+    if lineage['changes']:
+        flags['boundary_repair'] = 'Compare repaired words and cumulative offsets against original audio'
     if not matches:
         flags['csv_conflict'] = 'WFP chosen; recheck all changed points, risks and candidate offsets'
     if cfg['listening'] == 'unavailable':
@@ -230,7 +277,8 @@ def build(request, out, audit=False):
     save(out/'nominal.json', nominal)
     save(out/'shared.json', edl)
     qa = dict(schema_version='1.0', input_hashes=hashes, edl_sha256=sha(out/'shared.json'),
-              source_of_truth='wfp', csv_matches=matches, proof=proof, density=info,
+              source_of_truth='revised_edl' if lineage['changes'] else 'wfp',
+              input_csv_matches_wfp=matches, lineage=lineage, proof=proof, density=info,
               listening_declared=cfg['listening'], flags=[dict(id=k, detail=v, status='open')
               for k,v in flags.items()], publish_authorized=False)
     save(out/'qa_flags.json', qa)
@@ -246,7 +294,8 @@ def build(request, out, audit=False):
                            for x,g in zip(result['routes'], gains)])
         save(out/'mix.json', mix)
     print(json.dumps(dict(output=str(out), audit_only=audit, clips=info['clips'], joins=info['joins'],
-                     samples=info['body_samples'], csv_matches=matches, open_flags=list(flags))))
+                     samples=info['body_samples'], input_csv_matches_wfp=matches,
+                     edl_sha256=qa['edl_sha256'], lineage=lineage, open_flags=list(flags))))
 
 
 def main(argv=None):

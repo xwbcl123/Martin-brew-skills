@@ -281,6 +281,56 @@ class PackageBoundaryTests(unittest.TestCase):
                                   1, 'https://example.test/cover.png', 1, author='Example Host',
                                   origin_tool='Fixture editor export supplied by user', declaration_source='fixture-declaration#input')
 
+    def test_public_json_and_private_json_use_one_asset_policy(self):
+        name = 'reference'
+        path = self.root/name
+        self.content['audit_links'] = [dict(title='QA',path=name)]
+        path.write_bytes('{"visibility":"public"}'.encode('utf-16-be'))
+        self.write('enrichment.json',self.content)
+        self.prepare_assembly()
+        self.names['public_reference'] = name
+        self.refresh()
+        self.assertTrue(pkg.validate(self.root,True)['valid'])
+        preview=self.root/'preview/episode.html'
+        manifest=self.names['enrichment_manifest']
+        for encoding,bom in [('utf-16-be',b''),('utf-32-be',b'\0\0\xfe\xff')]:
+            with self.subTest(encoding=encoding):
+                path.write_bytes(bom+'{"visibility":"private"}'.encode(encoding))
+                inventory=pkg.read(self.root/manifest)
+                for row in inventory['source_assets']:
+                    if row['path']==name:
+                        row['sha256']=pkg.sha(path)
+                self.write(manifest,inventory)
+                self.refresh()
+                with self.assertRaisesRegex(ValueError,'private'):
+                    renderer.build(self.content,self.root,preview,self.root/'content.json')
+                with self.assertRaisesRegex(ValueError,'private'):
+                    self.run_assembly()
+                self.assertFalse((self.root/'release').exists())
+                self.assertRejected('private')
+
+    def test_preview_inventory_cannot_reclassify_private_ledger(self):
+        self.prepare_assembly()
+        name = self.names['enrichment_manifest']
+        original = pkg.read(self.root/name)
+        for group in ('source_assets', 'artifacts'):
+            altered = copy.deepcopy(original)
+            altered[group].append(dict(path='corrections.json',sha256=pkg.sha(self.root/'corrections.json')))
+            self.write(name,altered)
+            self.refresh()
+            self.assertRejected('unapproved preview')
+            with self.assertRaisesRegex(ValueError, 'unapproved preview'):
+                self.run_assembly()
+            self.assertFalse((self.root/'release').exists())
+
+    def test_release_still_requires_all_preview_sources(self):
+        name = self.names['enrichment_manifest']
+        manifest = pkg.read(self.root/name)
+        manifest['source_assets'].pop()
+        self.write(name,manifest)
+        self.refresh()
+        self.assertRejected('unapproved preview source inventory')
+
     def test_assemble_is_unapproved_and_unsealed(self):
         self.prepare_assembly(); result = self.run_assembly()
         self.assertEqual(result['audio_sha256'], self.ah)

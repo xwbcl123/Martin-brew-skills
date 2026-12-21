@@ -131,6 +131,104 @@ class EnrichmentTests(unittest.TestCase):
         self.data['metadata']['reading_mode']='translation'
         self.data['metadata']['corrections']=[dict(source_segment_id='missing',original='one',corrected='two',reason='reason')]
         with self.assertRaisesRegex(ValueError,'source'):self.build()
+    def test_private_ledger_stays_out_of_public_artifacts(self):
+        note = dict(source_segment_id='s1', original='PRIVATE_SENTINEL',
+                    corrected='First line', reason='private witness', visibility='private')
+        self.data['metadata']['corrections'] = [note]
+        with self.assertRaisesRegex(ValueError, 'separate transcription ledger'):
+            self.build()
+        self.assertFalse((self.root/'preview').exists())
+        self.data['metadata']['corrections'] = []
+        self.data['segments'][0]['private_corrections'] = [note]
+        with self.assertRaisesRegex(ValueError, 'separate transcription ledger'):
+            self.build()
+        del self.data['segments'][0]['private_corrections']
+        (self.root/'transcription').mkdir()
+        (self.root/'transcription/corrections.json').write_text(json.dumps([note]))
+        self.data['metadata']['corrections'] = [dict(note, visibility='public', original='Public typo',
+                                                   reason='Public erratum')]
+        self.build()
+        for file in (self.root/'preview').iterdir():
+            self.assertNotIn('PRIVATE_SENTINEL', file.read_text())
+        script = Path(__file__).parents[2]/'podcast-release-package/scripts/v2/package.py'
+        spec = importlib.util.spec_from_file_location('package', script)
+        package = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(package)
+        for vtt in (True, False):
+            subtitles = package.subtitle(self.data['segments'], vtt)
+            self.assertIn('First line', subtitles)
+            self.assertNotIn('PRIVATE_SENTINEL', subtitles)
+        self.assertIn('Public typo', (self.root/'preview/episode.html').read_text())
+        self.assertIn('First line', (self.root/'preview/transcript.txt').read_text())
+
+    def test_private_references_rejected_before_any_public_write(self):
+        ledger = self.root/'transcription/corrections-corrected.json'
+        ledger.parent.mkdir()
+        ledger.write_text(json.dumps({'corrections':[dict(visibility='private', original='SYNTHETIC_ONLY')]}))
+        (self.root/'copy.txt').write_bytes(ledger.read_bytes())
+        (self.root/'copy.bin').write_bytes(ledger.read_text().encode('utf-16'))
+        (self.root/'link.json').symlink_to(ledger)
+        other = ledger.with_name('corrections.json')
+        other.write_text('{"corrections":[]}')
+        os.link(other, self.root/'alias.txt')
+        cases = ['transcription/corrections-corrected.json','./transcription//corrections.json',
+                 'alias.txt','copy.txt','copy.bin','link.json']
+        if (self.root/'TRANSCRIPTION/CORRECTIONS.JSON').exists():
+            cases.append('TRANSCRIPTION/CORRECTIONS.JSON')
+        for field,kind in [('assets','text'),('assets','download'),('audit_links',None)]:
+            for path in cases:
+                with self.subTest(field=field,kind=kind,path=path):
+                    self.data[field]=[dict(title='Test',path=path,kind=kind)]
+                    with self.assertRaisesRegex(ValueError,'private|symlink'):
+                        self.build()
+                    self.assertFalse((self.root/'preview').exists())
+                    del self.data[field]
+        self.data['audio_path']='alias.mp3'
+        os.link(other,self.root/'alias.mp3')
+        with self.assertRaisesRegex(ValueError,'private'):
+            self.build()
+        self.assertFalse((self.root/'preview').exists())
+
+    def test_public_downloads_and_audit_links_still_work(self):
+        os.link(self.root/'audio.mp3',self.root/'other.mp3')
+        self.data['assets']=[]
+        for ext in ('srt','vtt'):
+            name='reviewed.'+ext
+            (self.root/name).write_text('First line')
+            self.data['assets'].append(dict(title=ext,kind='download',path=name))
+        (self.root/'qa.json').write_text('{"result":"pass"}')
+        self.data['audit_links']=[dict(title='Public QA',path='qa.json')]
+        manifest=self.build()
+        page=(self.root/'preview/episode.html').read_text()
+        for name in ['reviewed.srt','reviewed.vtt','qa.json']:
+            self.assertIn('../'+name,page)
+            self.assertIn(name,[a['path'] for a in manifest['source_assets']])
+
+    def test_asset_classification_follows_json_bytes(self):
+        import codecs
+        codecs_and_boms = [
+            ('utf-8', codecs.BOM_UTF8), ('utf-16-be', codecs.BOM_UTF16_BE),
+            ('utf-16-le', codecs.BOM_UTF16_LE), ('utf-32-be', codecs.BOM_UTF32_BE),
+            ('utf-32-le', codecs.BOM_UTF32_LE)]
+        for encoding, mark in codecs_and_boms:
+            for bom in (b'', mark):
+                for name in ('report', 'report.dat', 'report.json'):
+                    with self.subTest(encoding=encoding, bom=bool(bom), name=name):
+                        path=self.root/name
+                        private = ' \n[{"visibility":"private"}]'
+                        path.write_bytes(bom+private.encode(encoding))
+                        with self.assertRaisesRegex(ValueError, 'private'):
+                            m.public_source(self.root,name)
+                        path.write_bytes(bom+'{"visibility":"public","status":"ok"}'.encode(encoding))
+                        self.assertEqual(m.public_source(self.root,name),path)
+        self.data['assets']=[dict(kind='text',title='QA',path='report')]
+        self.build()
+        self.assertIn('status',(self.root/'preview/episode.html').read_text())
+        for unknown in (b'\x00\xfe\x00\x01',b'\x00not-text',b'{"incomplete":',b'[{"unfinished":', b'  '):
+            (self.root/'unknown').write_bytes(unknown)
+            with self.assertRaises(ValueError):
+                m.public_source(self.root,'unknown')
+
     def test_timeline(self):
         for value in (-1,float('nan'),float('inf'),True,25):
             self.data['segments'][1]['end']=value

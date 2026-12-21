@@ -5,11 +5,24 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import re
+import importlib.util
+
+spec = importlib.util.spec_from_file_location('preview_inputs', Path(__file__).with_name('enrich.py'))
+inputs = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(inputs)
 
 class RangeHandler(SimpleHTTPRequestHandler):
     def send_head(self):
         self.remaining = None
-        path = Path(self.translate_path(self.path))
+        root = Path(self.directory).resolve()
+        try:
+            relative = Path(self.translate_path(self.path)).relative_to(self.directory)
+            if (root / relative).is_dir():
+                relative = relative / 'index.html'
+            path = inputs.public_source(root, str(relative))
+        except (OSError, ValueError, RecursionError):
+            self.send_error(404, 'Preview asset unavailable')
+            return None
         header = self.headers.get('Range')
         if not header or not path.is_file(): return super().send_head()
         size = path.stat().st_size

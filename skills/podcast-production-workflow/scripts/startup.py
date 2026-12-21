@@ -43,6 +43,58 @@ def fingerprint(path):
     return {'path': str(path), 'bytes': path.stat().st_size, 'sha256': h.hexdigest()}
 
 
+def raw_metadata(text, root):
+    """Read only the raw-media-meta contract. Prose cannot override the header."""
+    import yaml
+
+    class Unique(yaml.SafeLoader):
+        def construct_mapping(self, node, deep=False):
+            result = super().construct_mapping(node, deep)
+            if len(result) != len(node.value) or not all(isinstance(k, str) for k in result):
+                raise ValueError('invalid or duplicate key')
+            return result
+
+    header, end, body = text[4:].partition('\n---\n')
+    if not end or re.search(r'^(# Episode handoff|- (Original media|Rough-cut WFP|Edit intent|Target show ID|Episode):)', body, re.M):
+        raise ValueError('ambiguous handoff')
+    try:
+        doc = yaml.load(header, Loader=Unique)
+    except (yaml.YAMLError, RecursionError) as exc:
+        raise ValueError('invalid frontmatter') from exc
+    if not isinstance(doc, dict) or doc.get('type') != 'raw-media-meta':
+        raise ValueError('unexpected metadata type')
+    episode, media, speakers = (doc.get(k) for k in ('episode_id', 'file_name', 'speakers'))
+    if (episode != root.name or not isinstance(media, str) or not media.strip() or
+            Path(media).name != media or ';' in media or (root / media).resolve().parent != root
+            or not isinstance(speakers, dict)):
+        raise ValueError('ambiguous episode, file or speakers')
+    fields = {'Episode': episode, 'Original media': media, 'Edit intent': 'raw recording'}
+    for key, label in [('rough_cut_wfp', 'Rough-cut WFP'), ('target_show_id', 'Target show ID')]:
+        if key in doc:
+            if type(doc[key]) not in (str, int) or not str(doc[key]).strip():
+                raise ValueError('invalid optional field')
+            fields[label] = str(doc[key]).strip()
+    return fields, speakers
+
+
+def raw_roles(speakers, streams):
+    for name, text in speakers.items():
+        if name == 'unused':
+            continue
+        if not isinstance(text, str) or not name.strip() or ':' in name:
+            raise ValueError('invalid speaker')
+        refs = re.findall(r'\b0:a:(\d+)\b', text)
+        sides = re.findall(r'\b(left|right|dual mono)\b', text.lower())
+        if len(refs) != 1 or len(sides) != 1 or int(refs[0]) >= len(streams):
+            raise ValueError('ambiguous role')
+        relative, side = int(refs[0]), sides[0]
+        channels = re.findall(r'\bch\s*(\d+)\b', text.lower())
+        if channels and (side == 'dual mono' or channels != [str(int(side == 'right'))]):
+            raise ValueError('conflicting channel')
+        absolute = streams[relative]['index']
+        yield f'{name}: absolute stream {absolute}, audio-relative index {relative}, {side}'
+
+
 def check(args):
     root = Path(args.episode_dir).resolve()
     meta, config = root / '_meta.md', Path(args.config).absolute()
@@ -93,10 +145,14 @@ def check(args):
     except (OSError, ValueError, UnicodeError):
         gap('missing_or_invalid_config', 'Provide a readable JSON object config with supported keys.')
     fields, roles, duplicates = {}, [], set()
+    speakers = {}
     if record(meta, 'meta'):
         try:
             text = meta.read_text(encoding='utf-8')
-            for line in text.splitlines():
+            front = text.startswith('---\n')
+            if front:
+                fields, speakers = raw_metadata(text + '\n', root)
+            for line in ([] if front else text.splitlines()):
                 match = re.fullmatch(r'- ([A-Za-z][A-Za-z -]*):\s*(.*)', line)
                 if match:
                     key = match[1]
@@ -109,10 +165,18 @@ def check(args):
                     roles.append(line.strip()[2:])
             if duplicates:
                 gap('duplicate_meta_fields', 'Resolve repeated metadata fields: ' + ', '.join(sorted(duplicates)) + '; no occurrence was selected.', True)
-            if not text.startswith('# Episode handoff') or not fields:
+            if not front and (not text.startswith('# Episode handoff') or not fields):
                 gap('unsupported_template', 'Use the Episode handoff Markdown template.', True)
-        except (OSError, UnicodeError):
-            gap('invalid_meta', 'Provide UTF-8 episode metadata.', True)
+        except (OSError, ValueError, ImportError):
+            gap('invalid_meta', 'Check UTF-8, PyYAML, unique raw-media-meta keys, episode directory, file and speakers.', True)
+    for key, attr in [('Rough-cut WFP', 'wfp'), ('Target show ID', 'show_id')]:
+        supplied = getattr(args, attr, None)
+        if supplied:
+            existing = fields.get(key)
+            if existing and existing != supplied and not (attr == 'wfp' and resolve(existing, root) == resolve(supplied, root)):
+                gap('conflicting_binding', 'Resolve conflicting ' + key + ' values.', True)
+            elif key not in duplicates:
+                fields[key] = supplied
 
     def value(key, required=True):
         if key in duplicates:
@@ -172,6 +236,11 @@ def check(args):
                     action='Run read-only wfp_extract_edl validation of source paths, nominal deletion structure and unknown DSP before rendering.'))
             except (OSError, ValueError, zipfile.BadZipFile):
                 gap('invalid_wfp', 'Provide a WFP ZIP containing a JSON project inventory.', True)
+    if speakers:
+        try:
+            roles = list(raw_roles(speakers, streams))
+        except (ValueError, KeyError):
+            gap('invalid_role', 'Specify one 0:a:N and one consistent channel per speaker.', True)
     used = set()
     if not roles and not finished:
         gap('missing_speakers', 'Declare speaker names and absolute/audio-relative stream indices with channels.')
@@ -236,6 +305,8 @@ def main(argv=None):
     probe.add_argument('--episode-dir', required=True)
     probe.add_argument('--mode', choices=('local', 'publish'), required=True)
     probe.add_argument('--config', required=True)
+    probe.add_argument('--wfp', help='explicit project path relative to episode directory or absolute')
+    probe.add_argument('--show-id', help='target identity only, never publication permission')
     probe.add_argument('--output')
     args = parser.parse_args(argv)
     try:

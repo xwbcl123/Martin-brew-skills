@@ -64,6 +64,33 @@ class RawcutTests(unittest.TestCase):
             self.assertIn('csv_conflict',ids)
             self.assertIn('listening',ids)
 
+    def test_revision_preserves_source_and_rejects_stale_or_unrelated_edits(self):
+        def cuts(a,b,c):
+            return [dict(start_sample=x,end_sample=y) for x,y in
+                    [(0,1000),(a,30000),(50000,b),(80000,c)]]
+        base = dict(cuts=cuts(16000,60000,90000), tracks=[dict(id='speaker')],
+                    source_total_samples=120000, sample_rate_hz=48000, fade_mode='fixed',
+                    crossfade_samples=960, input_hashes={'project':'a'})
+        original, edited = self.root/'base', self.root/'edit'
+        raw.save(original,base)
+        candidate = dict(base,cuts=cuts(17600,58400,86800))
+        raw.save(edited,candidate)
+        binding = dict(base_sha256=qc.sha(original),edl='edit',sha256=qc.sha(edited),reason='restore words')
+        result, report = raw.bind_revision(base,binding,self.root,120000)
+        self.assertFalse(report['derived_edl_matches_wfp'])
+        self.assertEqual([x['cumulative_samples'] for x in report['changes']], [1600,3200,6400])
+        self.assertEqual(report['delta_samples'],6400)
+        self.assertEqual(qc.read(original),base)
+        self.assertEqual(result,candidate)
+        for key in ('base_sha256','sha256','reason'):
+            with self.assertRaises(ValueError):
+                raw.bind_revision(base,dict(binding,**{key:''}),self.root,120000)
+        for bad in (base, dict(candidate,input_hashes={}), dict(candidate,crossfade_samples=720),
+                    dict(candidate,cuts=cuts(31000,58400,86800)), dict(candidate,cuts=[])):
+            edited.write_text(json.dumps(bad))
+            with self.assertRaises(ValueError):
+                raw.bind_revision(base,dict(binding,sha256=qc.sha(edited)),self.root,120000)
+
     def test_fixed_fades_never_leak_deleted_samples_or_shorten(self):
         spans = [(i*3000, i*3000+2200) for i in range(200)]
         x = np.zeros((600000,1),dtype='<f4')
@@ -102,13 +129,18 @@ class RawcutTests(unittest.TestCase):
         audio,flags,edl,mix,report,receipt = [d/n for n in
             ('a','qa_flags.json','shared.json','mix.json','report.json','review')]
         audio.write_bytes(b'fixture')
-        edl.write_text('{}')
+        raw.save(edl, dict(sample_rate_hz=48000, source_total_samples=96000, fade_mode='fixed',
+                           cuts=[dict(start_sample=32000, end_sample=48000)]))
         mix.write_text('{}')
-        raw.save(flags,dict(flags=[dict(id=k) for k in ('tail','seams','density')],edl_sha256=qc.sha(edl)))
-        binding = dict(qa_flags_path=str(flags),qa_flags_sha256=qc.sha(flags),
+        raw.save(flags,dict(flags=[dict(id=k) for k in ('tail','seams','density')],edl_sha256=qc.sha(edl),
+                            density=dict(body_samples=80000, join_samples=[32000], high_density_minutes=[])))
+        binding = dict(samples=80000,qa_flags_path=str(flags),qa_flags_sha256=qc.sha(flags),
                        manifest_path=str(mix),manifest_sha256=qc.sha(mix))
         raw.save(report,dict(qc_status='pass',checks={'sample_accounting':True},
-                            delivery_sha256=qc.sha(audio),identity=dict(mix=binding,cold_open={})))
+                            delivery_sha256=qc.sha(audio),identity=dict(mix=binding,cold_open={}),
+                            sample_accounting_expected=100000,composition_timeline=dict(
+                                sample_rate=48000, samples=100000, body_offset_samples=10000,
+                                segments=[dict(role='body',start_sample=10000,end_sample=90000)])))
         (d/'report.sha256').write_text(qc.sha(report))
         r = qc.template(report,audio)
         r['reviewer']='fixture'
@@ -119,10 +151,50 @@ class RawcutTests(unittest.TestCase):
         for row in r['decisions']:
             row.update(status='resolved',listened=True,evidence='test-only')
         receipt.write_text(json.dumps(r))
+        with self.assertRaisesRegex(ValueError,'coverage'):
+            qc.check(report,audio,receipt)
+        windows = r['queue']['windows']
+        self.assertEqual(windows[0]['center_sample'],42000)
+        self.assertEqual([w['kind'] for w in windows],['word_boundary','goodbye_and_outro','selected_open_and_intro'])
+        r['coverage'] = [dict(start_sample=a,end_sample=b,listened=True,evidence='synthetic fixture')
+                         for a,b in ((0,60000),(59000,100000))]
+        receipt.write_text(json.dumps(r))
         self.assertFalse(qc.check(report,audio,receipt)['publish_authorized'])
+        req = dict(contract_version='2.0',source_kind='raw_recording',package_root=str(d),
+                   entry_stage='transcription',target_stage='transcription',inputs=dict(audio=str(audio)))
+        with self.assertRaisesRegex(ValueError,'rawcut QA'):
+            workflow.plan(req)
+        req['inputs'].update(master_report=str(report),qa_receipt=str(receipt))
+        self.assertIn('qa_receipt', workflow.plan(req)['steps'][0]['required_inputs'])
+        for bad in (dict(start_sample=60001),dict(end_sample=99999),dict(listened=False),dict(evidence='')):
+            with self.assertRaises(ValueError):
+                qc.verify_coverage([r['coverage'][0],dict(r['coverage'][1],**bad)],100000)
+        windows.pop()
+        receipt.write_text(json.dumps(r))
+        with self.assertRaisesRegex(ValueError,'risk queue'):
+            workflow.plan(req)
         audio.write_bytes(b'changed')
         with self.assertRaisesRegex(ValueError,'wrong delivery'):
             qc.check(report,audio,receipt)
+
+    def test_repaired_dense_and_short_context_are_review_hints_only(self):
+        cuts = [dict(start_sample=i*60000+24000,end_sample=(i+1)*60000) for i in range(9)]
+        edl = dict(cuts=cuts,sample_rate_hz=48000,fade_mode='fixed',source_total_samples=564000)
+        density = raw.density([(i*60000,i*60000+24000) for i in range(10)])
+        flags = dict(lineage=dict(changes=[dict(cut_index=3)]),density=density,edl_sha256='fixture')
+        master = dict(identity=dict(mix=dict(samples=240000)),delivery_sha256='audio',
+                      sample_accounting_expected=260000,composition_timeline=dict(
+                          sample_rate=48000,samples=260000,body_offset_samples=10000,
+                          segments=[dict(role='body',start_sample=10000,end_sample=250000)]))
+        windows = qc.listening_queue(master,flags,edl)['windows']
+        self.assertEqual(len(windows),11)
+        self.assertEqual(windows[3]['risks'],['possible_clipped_word','repaired','short_context','dense'])
+        self.assertEqual(windows[-2]['kind'],'dense_minute')
+        self.assertEqual(windows[-1]['end_sample'],260000)
+        self.assertFalse(any('listened' in w for w in windows))
+        edl['cuts'][1]['end_sample'] += 1
+        with self.assertRaisesRegex(ValueError,'stale EDL'):
+            qc.listening_queue(master,flags,edl)
 
     def test_legacy_recovery_cannot_relabel_a_rawcut_mix(self):
         audio,report = self.root/'audio',self.root/'report.json'
@@ -146,7 +218,9 @@ class RawcutTests(unittest.TestCase):
         p.write_text('{}')
         request = dict(contract_version='2.0',source_kind='raw_recording',package_root=str(self.root),
                        entry_stage='final_edit',target_stage='delivery',inputs=dict(rawcut=str(p),series_profile=str(p)))
-        steps = workflow.plan(request)['steps']
+        planned = workflow.plan(request)
+        self.assertTrue(planned['outputs']['listening_template'].endswith('/listening-open.json'))
+        steps = planned['steps']
         old = Path(steps[0]['output_dir'])
         old.mkdir(parents=True)
         (old/'stage-report.json').write_text('preserve')
@@ -159,6 +233,8 @@ class RawcutTests(unittest.TestCase):
         self.assertIsNone(steps[2]['command'])
         with self.assertRaisesRegex(ValueError,'stop at delivery'):
             workflow.plan({**request,'target_stage':'publish'})
+        with self.assertRaisesRegex(ValueError,'stop at delivery'):
+            workflow.plan({**request,'target_stage':'transcription'})
 
 
 if __name__ == '__main__':
