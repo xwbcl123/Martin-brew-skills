@@ -136,10 +136,15 @@ def main(argv: list[str] | None = None) -> int:
         cfg = load_config(args.config)
         sr = _skills_root(args.skills_root, cfg)
         rd = args.run_dir
+        from workspace import managed_identity
+        try:
+            identity = managed_identity(rd)
+        except (OSError, ValueError, RuntimeError) as exc:
+            raise VskitError("workspace_identity", "Invalid managed workspace identity", exit_code=2) from exc
         run_file = rd / "workflow_run.json"
         run_doc = load_json(run_file) if run_file.is_file() else {
             "schema": "video-workflow-run/1",
-            "episode_key": rd.name,
+            "episode_key": identity.get("episode_key", rd.name),
             "profile": args.profile,
             "run_kind": "smoke" if args.profile == "smoke-test" else "production",
             "stages": [],

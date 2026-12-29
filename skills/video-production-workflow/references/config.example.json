@@ -1,5 +1,6 @@
 {
   "schema": "video-skills.config/1",
+  "workspace": {"root": null},
   "profiles": {
     "smoke-test": {
       "channel_id": "UCxxxxxxxxxxxxxxxxxxxxxx",
