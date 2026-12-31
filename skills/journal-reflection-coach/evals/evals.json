@@ -1,0 +1,21 @@
+{
+  "skill_name": "journal-reflection-coach",
+  "evals": [
+    {"id": 1, "prompt": "复盘最近这个月，给我自己看", "expected_output": "Range resolved from newest entry; long, dated, honest; unkept commitments; lens findings", "files": []},
+    {"id": 2, "prompt": "把这个月的反思写成一篇博客", "expected_output": "The blog's own style, front matter, no private details, filter note", "files": []},
+    {"id": 3, "prompt": "这个月最值得发的一个感悟，发社交媒体", "expected_output": "One idea, <=200 Chinese characters, no private details", "files": []},
+    {"id": 4, "prompt": "今年的年度复盘", "expected_output": "Year taken from the journals, not hardcoded or from the clock; cross-year input kept distinct", "files": []},
+    {"id": 5, "prompt": "根据这段口述写今天的日记", "expected_output": "Daily journal template, date from the source", "files": []},
+    {"id": 6, "prompt": "帮我把这段语音转写整理一下", "expected_output": "Complete clean verbatim, no summarisation", "files": []}
+  ],
+  "trigger_evals": [
+    {"query": "帮我回顾一下上个季度的日记，看看我在哪些事上反复打转", "should_trigger": true},
+    {"query": "coach me on my sleep habits from the last few weeks of journal entries", "should_trigger": true},
+    {"query": "刚录了一段语音，帮我整理成日记", "should_trigger": true},
+    {"query": "基于这周日记发条朋友圈", "should_trigger": true},
+    {"query": "整理一下今天部门会议纪要发给同事", "should_trigger": false},
+    {"query": "帮我写一篇 Kubernetes 入门博客", "should_trigger": false},
+    {"query": "把明天 10 点的会改到下午", "should_trigger": false},
+    {"query": "review this pull request", "should_trigger": false}
+  ]
+}

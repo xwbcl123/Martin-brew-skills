@@ -4,6 +4,12 @@ All notable changes to this repository will be documented in this file.
 
 The format is intentionally lightweight and practical for a personal-but-shareable skills repository.
 
+## 2026-12-31
+
+### Added
+
+- `journal-reflection-coach`: long-context journal review and coaching for Gemini, with period detection from entry dates, six thinking lenses, three output styles, chunked sending to `agy`, and a quote/date verifier.
+
 ## 2026-12-13
 
 ### Changed

@@ -34,6 +34,7 @@ Current in-scope skills:
 - `duolingo-math-solver`
 - `grill-me`
 - `life-os-reflect-cover-orchestrator`
+- `journal-reflection-coach`
 - `life-os-blog-e2e`
 - `life-os-deep-research`
 - `martin-agent-roster`
@@ -198,6 +199,12 @@ If content is useful structurally but not safe to publish:
 - keep task/session and report-library paths repo-relative or discoverable through `LIFE_OS_ROOT`
 - preserve the grill-first gate, asymmetric Gemini/Codex roles, source ledger, and evidence-backed delivery validation
 - keep public publishing opt-in through `#publish`; do not commit real reports, Telegram IDs, cmux surface IDs, runtime logs, or infrastructure URLs
+
+### journal-reflection-coach
+
+- keep journal and blog locations as arguments or environment variables; never add vault layouts or workstation paths
+- examples and fixtures stay fictional; never commit journal entries, context packs, model outputs or eval results
+- keep the quote/date verifier step and the publication filter for `blog` and `social`
 
 ### martin-agent-roster
 

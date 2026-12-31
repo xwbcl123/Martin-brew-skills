@@ -57,6 +57,7 @@ It does not keep:
 - `doc-intelligent-summary`
 - `duolingo-math-solver`
 - `grill-me`
+- `journal-reflection-coach` — review, coaching, daily journal and transcript cleanup over personal journals in Gemini's long context, with a quote and date verifier.
 - `life-os-reflect-cover-orchestrator`
 - `life-os-deep-research`
 - `life-os-smart-clipper`
@@ -109,6 +110,7 @@ Martin-brew-skills/
 │   ├── doc-intelligent-summary/
 │   ├── duolingo-math-solver/
 │   ├── grill-me/
+│   ├── journal-reflection-coach/
 │   ├── life-os-deep-research/
 │   ├── life-os-smart-clipper/
 │   ├── notebooklm-export-formatter/
@@ -268,6 +270,13 @@ If you reuse these skills in your own workspace, replace the templates with your
 - adapts Matt Pocock's `grill-with-docs` idea for Martin's task/session workflow
 - writes requirement questions, session context, and decision logs under `tasks/sessions/YYYYMMDD_slug/`
 - asks one high-leverage clarification question at a time, with a recommended answer and tradeoff
+
+### `journal-reflection-coach`
+
+- loads a whole day-to-year range of dated Markdown entries (`YYYY-MM-DD.md`) for Gemini, with thinking lenses and `self` / `blog` / `social` output styles
+- sends long packs to the Antigravity CLI (`agy`) in verified parts, because a single long message is cut off
+- checks every quotation and cited date against the entries before delivery; it cannot check whether a claim is true
+- needs Python 3 (stdlib only) and a signed-in `agy`; the context pack can also be uploaded to the Gemini app
 
 ### `life-os-reflect-cover-orchestrator`
 
