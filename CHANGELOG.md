@@ -8,6 +8,8 @@ The format is intentionally lightweight and practical for a personal-but-shareab
 
 ### Changed
 
+- `video-animation-broll`: the authoring scripts now reject unknown options (a documented `--hero` was silently ignored); export writes a review preview MP4 for overlays; `shot.json` takes `captions` and `impacts`; `keyframes.png` shows the entrance and impacts; docs cover the preview backdrop, caption timing, small icons, motion durations and where to generate assets.
+
 - `video-animation-broll`: adds an authoring layer for the Cyber-Tintin channel (narration-first design rules, library-then-generated asset pipeline with `check_asset.py`, `shot.json` renderer, Hero Still with OBS guides, WebM VP9 Alpha export, optional SFX, recipe sidecar, pixel QA) and accepts WebM VP9 Alpha in `validate`/`composite`. The existing `broll.py` commands are unchanged. Channel tokens are included; icons and fonts are not (set `VIDEO_BROLL_ASSETS`).
 
 ## 2026-12-31

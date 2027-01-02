@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Pixel QA on a rendered clip: safe zone on every frame (alpha), 5 keyframes, broll.py validate + safezone.
+"""Pixel QA on a rendered clip: safe zone on every frame (alpha), keyframes (entrance, impacts, quarters, end), broll.py validate + safezone.
 
 qa.py --clip clip.webm --scene B-half --report render.json --dir qa/
 """
 import argparse, json, subprocess, sys
 from pathlib import Path
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 SKILL = Path(__file__).resolve().parent.parent
 TOKENS = json.loads((SKILL / "tokens/cyber-tintin-brand-tokens-v2.1.json").read_text(encoding="utf-8"))
@@ -43,10 +43,47 @@ def decoder(clip):
     return ["-c:v", "libvpx-vp9"] if clip.suffix == ".webm" else []
 
 
+def pick_keyframes(clip, n, fps, shot):
+    """[(frame, reason)]: the entrance, declared impacts (else motion peaks), quarters and the end."""
+    w, h = 240, 135
+    raw = subprocess.run(["ffmpeg", "-v", "error", *decoder(clip), "-i", str(clip), "-vf", f"scale={w}:{h},format=rgba",
+                          "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
+    shown, motion, prev = [], [], None
+    for i in range(len(raw) // (w * h * 4)):
+        px = np.frombuffer(raw, np.uint8, w * h * 4, i * w * h * 4).reshape(h, w, 4).astype(np.float32)
+        pm = np.dstack([px[..., :3] * px[..., 3:] / 255, px[..., 3]])  # premultiplied: hidden colour is not motion
+        shown.append((px[..., 3] > 8).mean() > 0.002)
+        motion.append(0.0 if prev is None else float(np.abs(pm - prev).mean()))
+        prev = pm
+    at = lambda t: min(n - 1, max(0, int(round(t * fps))))
+    first = next((i for i, v in enumerate(shown) if v), 0)
+    picks = [(first, "first" if first == 0 else "first visible"), (min(n - 1, first + at(0.2)), "entrance")]
+    impacts = shot.get("impacts", [])
+    for t in impacts:
+        picks += [(at(t), "impact"), (at(t + 0.1), "after impact")]
+    if not impacts:
+        peaks = []
+        for i in sorted(range(first + at(0.5), len(motion) - 1), key=lambda i: -motion[i]):
+            if len(peaks) < 3 and motion[i] > 0.15 and motion[i] >= max(motion[i - 1], motion[i + 1]) \
+                    and all(abs(i - j) >= at(0.4) for j in peaks):
+                peaks.append(i)
+        picks += [(i, "peak motion") for i in peaks]
+    picks += [(n // 4, "25%"), (n // 2, "50%"), (3 * n // 4, "75%"), (n - 1, "last")]
+    out = []
+    for f, why in sorted(picks, key=lambda p: p[0]):
+        if out and f - out[-1][0] <= 1:
+            # two picks share a tile: a declared impact keeps its own frame
+            out[-1] = (f if why == "impact" else out[-1][0], f"{out[-1][1]} / {why}")
+        else:
+            out.append((f, why))
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--clip", required=True, type=Path); ap.add_argument("--scene", required=True)
     ap.add_argument("--report", required=True, type=Path); ap.add_argument("--dir", required=True, type=Path)
+    ap.add_argument("--shot", type=Path, help="shot.json, for its impacts list")
     a = ap.parse_args()
     a.dir.mkdir(parents=True, exist_ok=True)
     rep = json.loads(a.report.read_text())
@@ -75,9 +112,13 @@ def main():
             fails.append(f"alpha: decoded {seen}/{n} frames")
         if worst[0] > 16:
             fails.append(f"safe_zone: {worst[0]} px outside {a.scene} at {worst[1]}")
+    shot = json.loads(a.shot.read_text(encoding="utf-8")) if a.shot else {}
+    keys = pick_keyframes(a.clip, n, rep["fps"], shot)
+    for old in a.dir.glob("key_*.png"):
+        old.unlink()
     thumbs = []
-    for i, f in enumerate([0, n // 4, n // 2, 3 * n // 4, n - 1]):
-        png = a.dir / f"key_{i}.png"
+    for i, (f, why) in enumerate(keys):
+        png = a.dir / f"key_{i:02d}.png"
         subprocess.run(["ffmpeg", "-y", "-v", "error", *decoder(a.clip), "-i", str(a.clip), "-vf", f"select=eq(n\\,{f})",
                         "-frames:v", "1", str(png)], check=True)
         im = Image.open(png).convert("RGBA")
@@ -86,10 +127,15 @@ def main():
         for y in range(0, 1080, 60):
             for x in range((y // 60 % 2) * 60, 1920, 120):
                 d.rectangle([x, y, x + 59, y + 59], fill=(170, 175, 182, 255))
-        thumbs.append(Image.alpha_composite(bg, im).convert("RGB").resize((640, 360)))
-    sheet = Image.new("RGB", (640 * 5 + 16, 360), (14, 42, 54))
+        tile = Image.alpha_composite(bg, im).convert("RGB").resize((640, 360))
+        d = ImageDraw.Draw(tile)
+        d.rectangle([0, 0, 640, 30], fill=(14, 42, 54))
+        d.text((10, 6), f"{f / rep['fps']:.2f}s  {why}", fill=(255, 255, 255), font=ImageFont.load_default(18))
+        thumbs.append(tile)
+    cols = 3
+    sheet = Image.new("RGB", (644 * cols - 4, 364 * -(-len(thumbs) // cols) - 4), (14, 42, 54))
     for i, t in enumerate(thumbs):
-        sheet.paste(t, (i * 644, 0))
+        sheet.paste(t, (i % cols * 644, i // cols * 364))
     sheet.save(a.dir / "keyframes.png")
 
     broll = {}
@@ -110,7 +156,8 @@ def main():
             broll[cmd[0]] = p.returncode
             if p.returncode:
                 fails.append(f"broll {cmd[0]}: {p.stdout.strip()[-400:]}")
-    result = {"pass": not fails, "fails": fails, "broll": broll, "keyframes": "keyframes.png"}
+    result = {"pass": not fails, "fails": fails, "broll": broll, "keyframes": "keyframes.png",
+              "keyframe_times": [{"t": round(f / rep["fps"], 3), "reason": why} for f, why in keys]}
     (a.dir / "qa.json").write_text(json.dumps(result, ensure_ascii=False, indent=2))
     print(json.dumps(result, ensure_ascii=False))
     return 0 if not fails else 1

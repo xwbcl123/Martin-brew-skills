@@ -44,6 +44,53 @@ class ExportTests(unittest.TestCase):
             self.assertEqual({k.lower(): v for k, v in recipe["probe"]["streams"][0]["tags"].items()}["alpha_mode"], "1")
             self.assertTrue((out / "t.wav").is_file())
 
+    def test_preview_captions_keyframes_and_hero_name(self):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            (d / "scene").mkdir()
+            # the card appears at 0.4 s and is as wide as the first caption's startMs / 10
+            (d / "scene/index.html").write_text("""<!doctype html><body style="margin:0"><canvas width="1920" height="1080"></canvas>
+<script>const g=document.querySelector('canvas').getContext('2d');window.seek=t=>{g.clearRect(0,0,1920,1080);
+if(t<0.4)return;g.fillStyle='#FFFFFF';g.fillRect(100,400,window.CAPTIONS[0].startMs/10,200)}</script>""", encoding="utf-8")
+            Image.new("RGB", (1920, 1080), (200, 40, 40)).save(d / "back.png")
+            (d / "a.json").write_text('[{"startMs": 1000, "endMs": 1500, "text": "a"}]')
+            (d / "b.json").write_text('{"captions": [{"startMs": 6000, "endMs": 6500, "text": "b"}]}')
+            (d / "shot.json").write_text(json.dumps({"id": "t", "duration": 2.0, "obs_scene": "B-half", "captions": "a.json",
+                                                     "preview_backdrop": "back.png", "impacts": [1.0], "sfx": [{"caption": 0, "type": "pop"}]}))
+            hero = subprocess.run(["node", str(SKILL / "scripts/render_hero_still.mjs"), "--shot", str(d / "shot.json"),
+                                   "--hero", str(d / "other_name.png")], capture_output=True, text=True, timeout=300, cwd=d)
+            self.assertEqual(hero.returncode, 0, hero.stderr[-800:])
+            self.assertTrue((d / "other_name.png").is_file())
+            p = subprocess.run(["bash", str(SKILL / "scripts/export_for_filmora.sh"), "--shot", str(d / "shot.json"), "--outdir", str(d / "out"),
+                                "--captions", str(d / "b.json")], capture_output=True, text=True, timeout=600)
+            # caption b (600 px) overrides shot.captions (100 px); its 6 s cue is outside the shot, so SFX must refuse it
+            self.assertNotEqual(p.returncode, 0)
+            self.assertIn("outside the 2.0s shot", p.stderr)
+            p = subprocess.run(["bash", str(SKILL / "scripts/export_for_filmora.sh"), "--shot", str(d / "shot.json"), "--outdir", str(d / "out")],
+                               capture_output=True, text=True, timeout=600)
+            self.assertEqual(p.returncode, 0, p.stdout[-800:] + p.stderr[-800:])
+            subprocess.run(["ffmpeg", "-v", "error", "-ss", "1.5", "-i", str(d / "out/t_preview.mp4"), "-frames:v", "1", str(d / "f.png")], check=True)
+            im = Image.open(d / "f.png").convert("RGB")
+            self.assertGreater(im.getpixel((150, 500))[1], 200)   # card
+            self.assertLess(im.getpixel((800, 500))[1], 100)      # backdrop where the 100 px card ends
+            keys = json.loads((d / "out/t.webm.json").read_text())["qa"]["keyframe_times"]
+            reasons = " | ".join(k["reason"] for k in keys)
+            for wanted in ("first visible", "entrance", "impact", "after impact", "last"):
+                self.assertIn(wanted, reasons)
+            self.assertAlmostEqual(next(k["t"] for k in keys if "first visible" in k["reason"]), 0.4, delta=0.05)
+
+    def test_hero_flag_names_the_output_file(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            (d / "scene").mkdir()
+            (d / "scene/index.html").write_text("<!doctype html><body><script>window.seek=()=>{}</script></body>")
+            (d / "shot.json").write_text('{"id": "t", "duration": 1.0, "obs_scene": "B-half"}')
+            p = subprocess.run(["node", str(SKILL / "scripts/render_hero_still.mjs"), "--shot", "shot.json", "--hero", "other_name.png"],
+                               capture_output=True, text=True, timeout=300, cwd=d)
+            self.assertEqual(p.returncode, 0, p.stderr[-800:])
+            self.assertEqual(sorted(f.name for f in d.glob("*.png")), ["other_name.png"])
+
     def check_fails(self, needle, **override):
         with tempfile.TemporaryDirectory() as t:
             p, _ = run(t, **override)

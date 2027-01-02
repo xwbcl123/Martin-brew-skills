@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+const unknown = process.argv.slice(2).find((a) => a.startsWith('-'));
+if (unknown) { console.error(`lint_scene.mjs: unknown option or missing value: ${unknown} (takes: <scene dir> [shot.json])`); process.exit(2); }
 const dir = process.argv[2] || 'scene';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const tokens = JSON.parse(fs.readFileSync(path.join(here, '../tokens/cyber-tintin-brand-tokens-v2.1.json'), 'utf8'));
@@ -22,6 +24,10 @@ for (const [name, file] of targets) {
   fs.readFileSync(file, 'utf8').split('\n').forEach((line, i) => {
     for (const [re, why] of rules) if (re.test(line)) { console.log(`${name}:${i + 1}: ${why}`); bad++; }
   });
+}
+// style references and raw generator output belong outside scene/: they would be hashed into the recipe
+for (const f of fs.readdirSync(dir, { recursive: true })) {
+  if (/^(ref|raw)([-_.0-9].*)?\.(png|jpe?g|webp)$/i.test(path.basename(f))) { console.log(`${f}: generation leftover, move it out of the scene folder`); bad++; }
 }
 if (!seen) { console.log(`no scene sources in ${dir}`); process.exit(1); }
 console.log(bad ? `${bad} finding(s)` : 'lint ok');

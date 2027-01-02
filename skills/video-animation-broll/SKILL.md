@@ -14,7 +14,7 @@ For an ordinary full-screen or overlay shot, this file, [tokens](tokens/cyber-ti
 You are the designer. Composition, drawing and choreography are yours; where this skill is silent, do what makes the better film.
 
 - Start from the sentence. Each beat shows its **verb** as a physical event: one thing acts, another gives way, the result stays visible. With sound off and text covered, cause and effect still read.
-- Each beat is a new picture. Scale and viewpoint follow the idea.
+- In a multi-beat film each beat is a new picture; scale and viewpoint follow the idea. A single overlay card (one `shot.json`, a few seconds) is **one** picture whose state changes visibly on every beat: do not cut inside the card.
 - The subject is seen first: large, simple shapes that survive on a phone. The key figure is large, sits with the thing it measures, arrives on its spoken word, and stays readable for about 2 s.
 - Spread cause, contact and consequence across the sentence. Text being read stays still; the picture carries on around it.
 - The end answers the beginning. Words on screen are the claim, not a copy of the narration.
@@ -32,6 +32,8 @@ You are the designer. Composition, drawing and choreography are yours; where thi
 ## 3. Assets and accents
 
 **Real artwork, not paper cut-outs.** For every object the viewer looks at: first the brand library (`assets/icons-44/`, search `manifest.json`), then a generated HD asset with transparency in the same style ([asset pipeline](references/asset-pipeline.md)), and only then code-drawn shapes. Code draws text, cards, data, lines and trails, plus the shadows and glows that seat the art. One shot keeps one treatment: the supporting shapes follow the artwork (soft shadow, shading), not the other way round.
+
+**Library icons need size.** They carry fine glows and sparkles that turn to mud when small. Show one at **128 px or more** (96 px only for a plain silhouette such as the compass or bulb). Below that, use a version without glow or sparkles (generate it, or draw the simple shape). The installed files are 512 px; for larger use, take the 1024 px original named in `manifest.json` from the brand kit's `cyber-tintin_native-transparent-icons` zip.
 
 Accents, used where they help the beat:
 
@@ -58,11 +60,11 @@ The icon library and fonts are binary files. An install without an `assets/` fol
 4. **Never embed a forbidden colour** (`colors.forbidden`), not even as unused data or in a comment. Copy only the colours you use; never paste the token block into a scene.
 5. **Never draw reference ids** (`[n]`, `来源[n]`). Name a source only when the script does and the viewer needs it.
 6. **No text covered or clipped**, by an object, text, container, transition edge or frame edge, while it is meant to be read.
-7. **Motion:** 0.28 / 0.55 / 1.40 s, stagger 0.08 s, token bezier. The token spring is for icons and stickers only. Entrances combine movement, scale and opacity. At most 3 flashes per second.
-8. **Time:** keyword times come from `captions.json` (`startMs`). The first frame is a complete picture (an overlay may enter from empty); the last 0.5 s is still.
+7. **Motion:** 0.28 / 0.55 / 1.40 s, stagger 0.08 s, token bezier. The token spring is for icons and stickers only. Entrances combine movement, scale and opacity. At most 3 flashes per second. These durations are for entrances, exits and transitions; a physical process (a fall, a leak, a fill) takes the time its physics and the narration need.
+8. **Time:** keyword times come from `captions.json` (`startMs`, see below). The first frame is a complete picture (an overlay may enter from empty); the last 0.5 s is still.
 9. **Truth:** only figures, names and quotations from the script, with their qualifiers. If a beat needs a number the script does not give, ask.
 
-**Type and colour.** NotoSC for Chinese, Jakarta for Latin and digits, JBMono for code; headline 700, body 500. Minimums: headline 64 px, card text 44 px, labels 32 px.
+**Type and colour.** NotoSC for Chinese, Jakarta for Latin and digits, JBMono for code; headline 700, body 500. Minimums: headline 64 px, card text 44 px, labels 32 px, measured **as drawn**: text that scales in from 0.9 must be set large enough at 0.9, or faded instead of scaled. Keep about 24 px inside the safe zone for overshoot, shadows and glows, which count as pixels.
 
 | Text on | Use | Accent word |
 |---|---|---|
@@ -81,13 +83,15 @@ First use of the authoring scripts (an optional layer; `broll.py` needs none of 
 
 1. **Plan** one line per beat: start, metaphor, cause and effect, what leads into the next beat, and which assets it needs (library file or to be generated).
 2. **Collect assets** into `scene/assets/` and check them, then **write** `shot.json` and `scene/index.html` (contract below).
-3. **Hero Still gate.** `node scripts/render_hero_still.mjs --shot shot.json --hero preview_still.png` draws the shot's most complete frame with dashed OBS guides over `preview_backdrop`. Check hierarchy, safe zone, channel name and host circle before animating further. With the user present, show it and wait; unattended, judge it yourself, note the result and go on.
+3. **Hero Still gate.** `node scripts/render_hero_still.mjs --shot shot.json --out preview_still.png` draws the shot's most complete frame with dashed OBS guides over `preview_backdrop` (below). Check hierarchy, safe zone, channel name and host circle before animating further. With the user present, show it and wait; unattended, judge it yourself, note the result and go on.
 4. **Loop on real frames** until a full pass after the last edit finds nothing.
    - `node scripts/render.mjs --shot shot.json --stills 0,1.2,2.4 --out stills/`
-   - For each transition taking over at `T`: `T−0.15`, `T`, `T+0.15`, `T+0.4`. For each beat: middle and late. Plus first, last and each impact.
+   - For each transition taking over at `T`: `T−0.15`, `T`, `T+0.15`, `T+0.4`. For each beat: middle and late. Plus first, last and each impact (list impacts in `shot.impacts` so the export captures them).
    - Overlay stills are drawn over `preview_backdrop` when set.
    - **Open the images.** Full size first, then in order at about 480 px wide, which is a phone.
-5. **Export** and read `qa.json` and `keyframes.png`: `bash scripts/export_for_filmora.sh --shot shot.json --outdir out/`
+5. **Export**: `bash scripts/export_for_filmora.sh --shot shot.json --outdir out/`. Read `qa.json`, **open** `keyframes.png` (entrance, impacts, quarters, end, each labelled with its time) and, for an overlay, play `<id>_preview.mp4`.
+
+The scripts reject options they do not know (exit 2); they never ignore one.
 
 | You see | Usual fix |
 |---|---|
@@ -101,15 +105,33 @@ First use of the authoring scripts (an optional layer; `broll.py` needs none of 
 
 Passing scripts do not replace looking at the frames.
 
+### preview_backdrop: what the overlay will sit on
+
+Used by the Hero Still, overlay stills and the preview MP4; never exported into the clip. Best is a frame of the real recording: `ffmpeg -ss 5 -i recording.mp4 -frames:v 1 backdrop.png`. Without one, copy the OBS scene background from the brand assets (`channel-assets/`, mapping in the `cyber-tintin-obs-three-scenes-guide`):
+
+| `obs_scene` | Background file (`cyber-tintin_talking-head-…`) |
+|---|---|
+| `A-full` | `background_intro_v4.png` |
+| `B-half` | `background_content_v3.png` |
+| `C-pip` | `background_v1.png` |
+
+These carry no host, so check the host's circle or body against a real frame before delivery.
+
+### captions.json
+
+`[{"startMs": 0, "endMs": 2070, "text": "…"}]`, or the same list under `"captions"`. Take the times from the transcript of the recorded narration (SRT converted as is). With no audio yet, estimate at about **4 Chinese characters or English words per second** (measured on Ep0), add the pauses, say in the hand-over that the times are estimates, and retime once the recording exists.
+
 ### shot.json and the page contract
 
 ```json
 {"id": "shot_04", "duration": 5.0, "fps": 30, "obs_scene": "B-half",
  "scene_file": "scene/index.html", "hero_t": 3.6, "preview_backdrop": "backdrop.png",
+ "captions": "captions.json", "impacts": [1.4],
  "params": {"title": "…"}, "sfx": [{"t": 0.3, "type": "pop"}, {"caption": 1, "type": "swipe"}], "seed": 53}
 ```
 
 - The renderer sets `window.SHOT` to this object before the page loads. Keep wording, values and timing in `params`, so a retake edits JSON and not code.
+- `captions` (path relative to `shot.json`) is handed to the page as `window.CAPTIONS`, so keyword times are read, not retyped. SFX cues with `caption: N` use the same file; `--captions other.json` on export overrides it for both. `impacts` (seconds of each contact) is optional and drives `keyframes.png`.
 - The page defines `window.seek(t)`; an optional `window.ready` promise is awaited. Draw with canvas, SVG or DOM.
 - Fonts `NotoSC`, `Jakarta`, `JBMono` are injected. Reference other files by relative path; copy the assets you use into `scene/assets/` and decode images inside `window.ready`.
 - Overlay scenes keep `html`, `body` and the canvas transparent.
@@ -117,7 +139,7 @@ Passing scripts do not replace looking at the frames.
 
 ## 6. Hand-over
 
-`export` leaves the clip (`.webm` with alpha for overlays, `.mp4` for `FULL`), the optional `.wav`, and `<clip>.json` (recipe: shot, hashes, probe, QA) in the output folder; `--prores` also keeps the 4444 master. Add a short note: scene type, source per figure, estimated times, and what you did not check. See [quality and Filmora](references/quality-and-filmora-handoff.md).
+`export` leaves the clip (`.webm` with alpha for overlays, `.mp4` for `FULL`), the optional `.wav`, for an overlay with a backdrop `<id>_preview.mp4` (review only, never put it in Filmora), and `<clip>.json` (recipe: shot, hashes, probe, QA) in the output folder; `--prores` also keeps the 4444 master. Add a short note: scene type, source per figure, estimated times, and what you did not check. See [quality and Filmora](references/quality-and-filmora-handoff.md).
 
 ## 7. Verify and composite (pipeline CLI)
 

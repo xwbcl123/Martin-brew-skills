@@ -11,8 +11,11 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
+import { checkArgs } from './args.mjs';
+import { captionsFile, readCaptions } from './captions.mjs';
 
 const args = process.argv.slice(2);
+checkArgs('render.mjs', args, ['--shot', '--out', '--hero', '--stills', '--report', '--captions'], ['--probe']);
 const has = (k) => args.includes(k);
 const opt = (k, d) => (has(k) ? args[args.indexOf(k) + 1] : d);
 const skill = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -20,6 +23,7 @@ if (args.includes('--probe')) { await probe(); process.exit(0); }
 const shotPath = path.resolve(opt('--shot', 'shot.json'));
 const shot = JSON.parse(fs.readFileSync(shotPath, 'utf8'));
 const tokens = JSON.parse(fs.readFileSync(path.join(skill, 'tokens/cyber-tintin-brand-tokens-v2.1.json'), 'utf8'));
+const captions = readCaptions(captionsFile(shot, shotPath, opt('--captions')));
 const scene = path.resolve(path.dirname(shotPath), shot.scene_file || 'scene/index.html');
 const fps = shot.fps || tokens.video.fps;
 const frames = Math.round(shot.duration * fps);
@@ -84,8 +88,9 @@ try {
     page.on('pageerror', (e) => errors.push(String(e.message || e)));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('request', (r) => { if (!/^(file|data|blob):/.test(r.url())) errors.push(`network: ${r.url()}`); });
-    await page.evaluateOnNewDocument((s) => {
+    await page.evaluateOnNewDocument((s, c) => {
       window.SHOT = s;
+      window.CAPTIONS = c;
       window.__minFont = 1e9;
       const orig = CanvasRenderingContext2D.prototype.fillText;
       CanvasRenderingContext2D.prototype.fillText = function (...a) {
@@ -93,7 +98,7 @@ try {
         if (m && this.globalAlpha > 0.5) window.__minFont = Math.min(window.__minFont, +m[1] * Math.hypot(t.a, t.b));
         return orig.apply(this, a);
       };
-    }, shot);
+    }, shot, captions);
     await page.goto(pathToFileURL(scene).href, { waitUntil: 'load' });
     const face = (n, f) => (fs.existsSync(path.join(fonts, f)) ? `@font-face{font-family:"${n}";src:url("${pathToFileURL(path.join(fonts, f)).href}");font-weight:100 900}` : '');
     const css = face('NotoSC', 'NotoSC.woff') + face('Jakarta', 'Jakarta.ttf') + face('JBMono', 'JBMono.ttf');

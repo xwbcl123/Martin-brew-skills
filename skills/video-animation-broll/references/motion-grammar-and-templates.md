@@ -1,6 +1,6 @@
 # Motion grammar and starting patterns
 
-Patterns, not layouts. Change them to fit the sentence.
+Patterns, not layouts. Change them to fit the sentence. A single-card pattern is one picture that changes state per beat; "a new picture per beat" is for multi-beat films.
 
 ## Grammar
 
