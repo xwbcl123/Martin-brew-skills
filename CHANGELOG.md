@@ -4,6 +4,12 @@ All notable changes to this repository will be documented in this file.
 
 The format is intentionally lightweight and practical for a personal-but-shareable skills repository.
 
+## 2027-01-02
+
+### Changed
+
+- `video-animation-broll`: adds an authoring layer for the Cyber-Tintin channel (narration-first design rules, library-then-generated asset pipeline with `check_asset.py`, `shot.json` renderer, Hero Still with OBS guides, WebM VP9 Alpha export, optional SFX, recipe sidecar, pixel QA) and accepts WebM VP9 Alpha in `validate`/`composite`. The existing `broll.py` commands are unchanged. Channel tokens are included; icons and fonts are not (set `VIDEO_BROLL_ASSETS`).
+
 ## 2026-12-31
 
 ### Added

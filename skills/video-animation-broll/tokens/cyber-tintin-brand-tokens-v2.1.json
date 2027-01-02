@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "brand": {
+    "track": "Life · Cyber-Tintin",
+    "version": "2.1.0",
+    "updatedAt": "2027-01-01",
+    "channelName": "赛博丁丁的漫游指南",
+    "handle": "@Martin-Lanse",
+    "authorPenName": "Martin Lanse",
+    "sloganEn": "Don't Panic. Stay Curious!",
+    "sloganZh": "别恐慌，带着好故事与好奇心，漫游这个加速的时代。",
+    "mood": "Bright Sunny Dopamine × Clean Storybook Vector × Luminous Cyber Accents"
+  },
+  "colors": {
+    "canvas": {
+      "sunlit": "#FFFBF2",
+      "pure": "#FFFFFF",
+      "deepTeal": "#0B4650"
+    },
+    "ink": {
+      "midnightTeal": "#0E2A36",
+      "slateBlue": "#3E5666",
+      "onDarkPrimary": "#FFFFFF",
+      "onDarkSecondary": "#E0F7FA"
+    },
+    "dopamine": {
+      "sunburstOrange": "#FF7A1A",
+      "orangeInk": "#C2410C",
+      "sunshineGold": "#FFB703",
+      "coralPop": "#FF5A5F"
+    },
+    "cyber": {
+      "electricCyan": "#00D4E5",
+      "oceanTeal": "#0B5D69",
+      "denimCobalt": "#2563EB"
+    },
+    "forbidden": [
+      "#F3EDE2",
+      "#2B2118",
+      "#6E5D4F",
+      "#B03A00",
+      "#FFD166",
+      "#1B1926"
+    ],
+    "wcagContrast": {
+      "ink.midnightTeal_on_sunlit": 14.49,
+      "ink.slateBlue_on_sunlit": 7.45,
+      "cyber.oceanTeal_on_sunlit": 7.30,
+      "dopamine.orangeInk_on_sunlit": 5.01,
+      "accent.denimCobalt_on_sunlit": 5.00,
+      "dopamine.sunshineGold_on_deepTeal": 5.99,
+      "cyber.electricCyan_on_deepTeal": 5.76,
+      "canvas.sunlit_on_deepTeal": 10.14
+    }
+  },
+  "typography": {
+    "fontDisplayZh": "Noto Sans CJK SC",
+    "fontDisplayEn": "Plus Jakarta Sans",
+    "fontMono": "JetBrains Mono",
+    "fontWeights": {
+      "headline": 700,
+      "body": 500,
+      "forbidden": [100, 200, 300]
+    },
+    "minSizes1080p": {
+      "headlinePx": 64,
+      "cardBodyPx": 44,
+      "captionChartPx": 32,
+      "subtitlePx": 56,
+      "maxCharsPerSubtitleLine": 18
+    }
+  },
+  "video": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 30,
+    "preferredAlphaFormat": "webm_vp9_yuva420p",
+    "fallbackAlphaFormat": "prores_4444_yuva444p10le",
+    "fullFrameFormat": "mp4_h264_yuv420p",
+    "endCleanHoldSec": 0.5
+  },
+  "motion": {
+    "spring": {
+      "stiffness": 180,
+      "damping": 22,
+      "mass": 1
+    },
+    "cubicBezier": "cubic-bezier(0.22, 1, 0.36, 1)",
+    "durationsSec": {
+      "quick": 0.28,
+      "standard": 0.55,
+      "slow": 1.40
+    },
+    "staggerSec": 0.08,
+    "steppedWobbleFps": 12,
+    "steppedWobbleMaxPx": 1.5
+  },
+  "safeZones": {
+    "subtitleReserve": {
+      "x": 0,
+      "y": 910,
+      "width": 1920,
+      "height": 170
+    },
+    "A-full": {
+      "hostOccupied": { "x": 474, "y": 250 },
+      "allowedLowerThird": { "x": 60, "y": 740, "width": 460, "height": 150 }
+    },
+    "B-half": {
+      "hostCircle": { "x": 1037, "y": 215, "width": 865, "height": 865 },
+      "brollSafeArea": { "x": 76, "y": 260, "width": 884, "height": 630, "note": "y=260 避开带频道名底图（频道名与弧线画到约 y245）" }
+    },
+    "C-pip": {
+      "hostCircle": { "x": 1478, "y": 677, "width": 384, "height": 384 },
+      "brollSafeArea": { "x": 96, "y": 120, "width": 1728, "height": 770 },
+      "excludedCorner": { "x": 1430, "y": 640, "width": 490, "height": 440 }
+    }
+  }
+}

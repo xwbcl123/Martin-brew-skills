@@ -47,7 +47,17 @@ def _resolve_slice_file(manifest_dir: Path, raw: str) -> Path:
     return p if p.is_absolute() else (manifest_dir / p).resolve()
 
 
-def _sample_alpha_frames(ffmpeg_bin: str, media_path: Path, dur_s: float, samples: int, w: int, h: int) -> list[bytes]:
+def _decoder_args(v: dict[str, Any]) -> list[str]:
+    """Input options placed before -i: ffmpeg's native VP9 decoder silently drops the alpha plane."""
+    return ["-c:v", "libvpx-vp9"] if v.get("codec_name") == "vp9" else []
+
+
+def _is_vp9_alpha(v: dict[str, Any]) -> bool:
+    tags = {str(k).lower(): str(val) for k, val in (v.get("tags") or {}).items()}
+    return v.get("codec_name") == "vp9" and tags.get("alpha_mode") == "1"
+
+
+def _sample_alpha_frames(ffmpeg_bin: str, media_path: Path, dur_s: float, samples: int, w: int, h: int, decoder: list[str] | None = None) -> list[bytes]:
     out: list[bytes] = []
     frame_bytes = w * h
     for i in range(max(1, samples)):
@@ -55,7 +65,7 @@ def _sample_alpha_frames(ffmpeg_bin: str, media_path: Path, dur_s: float, sample
         proc = subprocess.run(
             [
                 ffmpeg_bin, "-nostdin", "-v", "error",
-                "-ss", f"{t:.3f}", "-i", str(media_path),
+                "-ss", f"{t:.3f}", *(decoder or []), "-i", str(media_path),
                 "-frames:v", "1", "-vf", "alphaextract,format=gray",
                 "-f", "rawvideo", "pipe:1",
             ],
@@ -129,11 +139,11 @@ def _validate_manifest(
         codec = v.get("codec_name")
         pix = v.get("pix_fmt", "")
         if kind == "overlay_alpha":
-            if codec != "prores" or pix not in ALLOWED_ALPHA_FMTS:
-                errors.append({"code": "alpha_codec_mismatch", "detail": f"Slice {sid} expects prores alpha, got {codec}/{pix}"})
+            if not (codec == "prores" and pix in ALLOWED_ALPHA_FMTS) and not _is_vp9_alpha(v):
+                errors.append({"code": "alpha_codec_mismatch", "detail": f"Slice {sid} expects ProRes 4444 or VP9 alpha, got {codec}/{pix}"})
             else:
                 dur_s = float(v.get("duration") or probe["format"]["duration"])
-                abufs = _sample_alpha_frames(ffmpeg_bin, fpath, dur_s, 4, w, h)
+                abufs = _sample_alpha_frames(ffmpeg_bin, fpath, dur_s, 4, w, h, _decoder_args(v))
                 has_trans = any(min(b) < 240 for b in abufs)
                 has_opaque = any(max(b) > 15 for b in abufs)
                 if not has_trans:
@@ -179,7 +189,7 @@ def _check_safezone(ffmpeg_bin: str, ffprobe_bin: str, manifest_path: Path, geom
         v = video_stream(probe)
         w, h = int(v["width"]), int(v["height"])
         dur_s = float(v.get("duration") or probe["format"]["duration"])
-        abufs = _sample_alpha_frames(ffmpeg_bin, fpath, dur_s, samples, w, h)
+        abufs = _sample_alpha_frames(ffmpeg_bin, fpath, dur_s, samples, w, h, _decoder_args(v))
         checked += 1
 
         if mode == "contain":
@@ -290,7 +300,8 @@ def _composite(
             sf = int((sl.get("insert") or {}).get("start_frame", 0))
             n_frames = int(sl["expected_frames"])
             ef = sf + n_frames - 1
-            inputs.extend(["-itsoffset", exact_time(sf, fps), "-i", str(fpath)])
+            decoder = _decoder_args(video_stream(ffprobe_json(ffprobe_bin, fpath, count_frames=False)))
+            inputs.extend(["-itsoffset", exact_time(sf, fps), *decoder, "-i", str(fpath)])
             pos = sl.get("position") or {"x": 0, "y": 0}
             nxt = f"[v{i}]" if i < len(overlays) else "[vout]"
             fc_parts.append(

@@ -307,6 +307,7 @@ python skills/<skill-name>/scripts/<tool>.py
 
 - keep real channel IDs, API keys, whisper models, BGM pools, glossaries, and workstation paths external in `~/.config/video-skills/config.json` (mode `0600`, resolved via `VIDEO_SKILLS_CONFIG`)
 - preserve strict standalone portability across all 7 production skills (`video-script-storyboard`, `video-edit-color`, `video-animation-broll`, `video-audio-mastering`, `video-transcription`, `video-enrichment`, `video-production-workflow`): Python 3 stdlib + `ffmpeg`/`ffprobe` only, identical `scripts/vskit.py`, and zero third-party packages
+- one exception: `video-animation-broll` has an optional authoring layer (render, export, QA, SFX and asset scripts) that needs Node, `puppeteer-core`, headless Chrome, `numpy` and `Pillow`. Its pipeline CLI (`broll.py`, `vskit.py`) stays stdlib-only, no pipeline step may depend on the optional layer, its tests skip when the layer is missing, and `node_modules` and binary brand assets (icons, fonts) are never committed here
 - preserve Player/Referee separation (`video-release-contract` validation/seal and `video-youtube-publish` upload authority are never bypassed) and keep `learn_flywheel.py` strictly proposal-only inside `--run-dir` without writing into skill directories or lowering contract thresholds
 - never commit real episode media, recordings, private glossaries, or `__pycache__`/`.pyc`/binary fixtures; `privacy_scan.py --strict` must pass with 0 findings before release
 

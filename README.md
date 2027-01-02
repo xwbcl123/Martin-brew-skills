@@ -82,7 +82,7 @@ It does not keep:
 - `skill-comprehension`
 - `prompt-crafter`
 - `llm-wiki-builder`
-- `video-animation-broll` — alpha MOV/MP4 validation, OBS safe-zone & caption-band checks, Gate 1 slice SHA locking, overlay compositing, and credit-guarded `gflow`/HITL planning
+- `video-animation-broll` — narration-first deterministic B-roll and OBS overlay authoring (asset library and generated art first, Hero Still gate, WebM VP9 Alpha / ProRes export, SFX, recipe and pixel QA; optional Node/Python layer, brand binaries not included), plus the stdlib pipeline CLI: alpha MOV/WebM/MP4 validation, safe-zone checks, Gate 1 slice SHA locking, compositing and credit-guarded `gflow`/HITL planning
 - `video-audio-mastering` — licensed BGM pool & 5-field credits generation, sidechain ducking, two-pass `-14 LUFS` AAC mastering with retry/duration QC, and clean aligned vocal stem export
 - `video-edit-color` — frame-quantized acoustic rough cuts with strict NG exclusion plus in-graph `yuv420p` Y-plane radial face brightening & background drift QC
 - `video-enrichment` — SEO/AEO copy validation, explicit rights enforcement, pre-sorted `assemble_input.json` generation, `1280x720` RGB thumbnail check, and YouTube `update-payload` diffing
