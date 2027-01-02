@@ -1,6 +1,6 @@
 # Workspace contract (opt-in)
 
-Existing explicit run directories keep their paths. For a managed project, resolve the user's existing workspace first. Read an explicit root or the private configuration's workspace.root. If absent, stay with the existing run or request the root only when necessary. Never guess from titles, copy a source library or relocate an existing project on startup.
+Existing explicit run directories keep their paths. For a managed project, resolve the user's existing workspace first. Read an explicit root, the host `AGENTS.md` domain media root (keep separate canonical media roots for personal vs. work projects outside knowledge vaults), or the private configuration's `workspace.root`. If absent, stay with the existing run or request the root only when necessary. Never guess from titles, copy a source library or relocate an existing project on startup.
 
 Use scripts/workspace.py init(root, project, run, episode, film, kind) as a Python helper. Use the returned directory as --run-dir. Preserve references/run-layout.json inside it. Project, episode, film and run IDs are stable and distinct. One episode and film named main suffice by default. Release IDs pin immutable revisions independently of runs. Never encode a person's identity into public defaults.
 

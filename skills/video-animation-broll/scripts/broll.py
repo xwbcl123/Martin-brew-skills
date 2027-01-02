@@ -389,6 +389,10 @@ def _composite(
     return {"program_offset_frames": program_offset_frames, "program_frames": prog_cursor, "overlays": len(overlay_records)}
 
 
+# Verified 2027-01-02 with gflow-cli 0.126.0 (older releases cannot generate on flow.google.com).
+GFLOW_DEFAULT_MODEL = "veo-lite"
+
+
 def _gflow_plan(
     cfg: dict[str, Any],
     prompt_file: Path,
@@ -423,8 +427,7 @@ def _gflow_plan(
         return False, 4, req, [{"code": "hitl_browser_required", "detail": "Music generation routes to flowmusic.app via ego-browser HITL"}]
 
     cmd_args = ["t2v", prompt_text, "--aspect", aspect, "--max-credits", str(max_credits), "--out-dir", str(out_path.parent / "gflow_out")]
-    if model:
-        cmd_args.extend(["--model", model])
+    cmd_args.extend(["--model", model or GFLOW_DEFAULT_MODEL])
 
     req = {
         "schema": "video-gflow-request/1",

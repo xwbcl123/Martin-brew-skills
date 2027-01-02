@@ -21,6 +21,11 @@ python3 scripts/master.py mux --video composited.mp4 --audio out/master_audio.wa
 python3 scripts/master.py verify --media delivery.mp4 [--profile example-channel] --out mastering_report.json
 ```
 
+## BGM Sources
+
+- **Flow Music (AI)**: defaults to `ego-browser` on `flowmusic.app` (Producer chat → Download 48 kHz WAV); routing in `../video-animation-broll/references/generative-routing.md`. Fallback on failure: `gflow audio generate` with `source = "flow-music"` (verified once after two server-side failures; requires explicit operator credit approval and `--allow-public-clips`, which makes the clip publicly reachable). Add the result with `--source flow-music --license flowmusic-generated --hitl-receipt manifest.json`.
+- **Openverse (free, CC0/CC-BY)**: `gflow audio generate` with `source = "openverse"` (see the host `tool-gflow-cli.md` guide); copy `attribution`, `licence` and `public_url` from its `manifest.json` into `bgm.py add`.
+
 ## Core Invariants
 
 1. **Clean Vocal Stem (`voice_clean.wav` + `vocal_offset_ms`)**: Read [references/mastering-chain.md](references/mastering-chain.md). Always export a dry, normalized speech-only `voice_clean.wav` (stripped of intro/outro music and BGM) plus exact millisecond `vocal_offset_ms` so Pass 2 Whisper produces zero instrumental hallucinations.
